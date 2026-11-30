@@ -13,7 +13,6 @@ void protocoldebug(bool enable) { protocoldbg = enable; }
 template<class T>
 static inline void putint_(T &p, int n)
 {
-    DEBUGVAR(n);
     if(n<128 && n>-127) p.put(n);
     else if(n<0x8000 && n>=-0x8000) { p.put(0x80); p.put(n); p.put(n>>8); }
     else { p.put(0x81); p.put(n); p.put(n>>8); p.put(n>>16); p.put(n>>24); }
@@ -25,11 +24,10 @@ void putint(vector<uchar> &p, int n) { putint_(p, n); }
 int getint(ucharbuf &p)
 {
     int c = (char)p.get();
-    if(c==-128) { int n = p.get(); n |= char(p.get())<<8; DEBUGVAR(n); return n; }
-    else if(c==-127) { int n = p.get(); n |= p.get()<<8; n |= p.get()<<16; n |= (p.get()<<24); DEBUGVAR(n); return n; }
+    if(c==-128) { int n = p.get(); n |= char(p.get())<<8; return n; }
+    else if(c==-127) { int n = p.get(); n |= p.get()<<8; n |= p.get()<<16; n |= (p.get()<<24); return n; }
     else
     {
-        DEBUGVAR(c);
         return c;
     }
 }
@@ -38,7 +36,6 @@ int getint(ucharbuf &p)
 template<class T>
 static inline void putuint_(T &p, int n)
 {
-    DEBUGVAR(n);
     if(n < 0 || n >= (1<<21))
     {
         p.put(0x80 | (n & 0x7F));
@@ -73,7 +70,6 @@ int getuint(ucharbuf &p)
         if(n & (1<<21)) n += (p.get() << 21) - (1<<21);
         if(n & (1<<28)) n |= 0xF0000000;
     }
-    DEBUGVAR(n);
     return n;
 }
 
@@ -100,7 +96,6 @@ static inline void sendstring_(const char *text, T &p)
     const char *t = text;
     if(t) { while(*t) putint(p, *t++); }
     putint(p, 0);
-    DEBUGVAR(text);
 }
 void sendstring(const char *t, ucharbuf &p) { sendstring_(t, p); }
 void sendstring(const char *t, packetbuf &p) { sendstring_(t, p); }
@@ -116,7 +111,6 @@ void getstring(char *text, ucharbuf &p, int len)
         *t = getint(p);
     }
     while(*t++);
-    DEBUGVAR(text);
 }
 
 #define follower(x) (((x) & 0xc0) == 0x80)

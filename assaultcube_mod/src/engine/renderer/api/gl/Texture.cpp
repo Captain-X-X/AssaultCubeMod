@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "cube.h"
-#include "texture.h"
-#include "api/gl/glutil.h"
+#include "Texture.h"
+#include "glutil.h"
 
 #include "client/client.h"
 #include "lib/stb_image.h"
@@ -384,15 +384,22 @@ void TextureManager::add(Texture& tex, bool isDelayedLoadTexture)
 Texture* TextureManager::load(const std::string& file, int clamp, bool mipmap, bool canreduce, float scale)
 {
     Texture* pTextureFind = getByFileName(file);
-    if (pTextureFind != nullptr){
-        return pTextureFind;
+    if (pTextureFind != nullptr) {
+        if (pTextureFind->getId() != 0) {
+            return pTextureFind;
+        }
     }
 
-    Texture tex0;
-    if (!tex0.load(file, clamp, mipmap, canreduce, scale)) {
-        return notexture;
+    if (pTextureFind == nullptr) {
+        Texture tex0;
+        if (!tex0.load(file, clamp, mipmap, canreduce, scale)) {
+            return notexture;
+        }
+        m_textures.push_back(std::make_shared<Texture>(tex0));
     }
-    m_textures.push_back(std::make_shared<Texture>(tex0));
+    else {
+        pTextureFind->load(file, clamp, mipmap, canreduce, scale);
+    }
     printf("[%ld] added texture: %s\n", m_textures.size(), file.c_str());
     return m_textures.back().get();
 }
@@ -443,6 +450,15 @@ Texture* TextureManager::getDelayedLoadTexture(unsigned int textureIndex)
     return nullptr;
 }
 
+void TextureManager::unloadtexture(unsigned int id)
+{
+    for (size_t i = 0; i < m_textures.size(); i++) {
+        if (m_textures[i]->getId() == id) {
+            m_textures[i]->destroy();
+        }
+    }
+}
+
 bool TextureManager::reload(Texture &t)
 {
     return t.reload();
@@ -478,28 +494,6 @@ Texture* lookupworldtexture(int tex, bool trydl)
     return pReturnTexture;
 }
 
-Texture sky[6];
-static string skybox;
-
-void loadsky(char *basename, bool reload)
-{
-    const char *side[] = { "lf", "rt", "ft", "bk", "dn", "up" };
-    if(reload) basename = skybox;
-    else copystring(skybox, basename);
-    loopi(6)
-    {
-        defformatstring(name)("packages/%s_%s.jpg", basename, side[i]);
-        sky[i].load(name, 3);
-        // if(sky[i] == notexture && !reload && autodownload)
-        // {
-        //     // defformatstring(dl)("packages/%s", basename);
-        //     // requirepackage(PCK_SKYBOX, dl);
-        //     break;
-        // }
-    }
-}
-COMMANDF(loadsky, "s", (char *name) { loadsky(name, false); intret(0); });
-
 void loadnotexture(char *c)
 {
     noworldtexture = notexture; // reset to default
@@ -513,225 +507,6 @@ void loadnotexture(char *c)
     }
 }
 COMMAND(loadnotexture, "s");
-
-void draw_envbox_face(float s0, float t0, float x0, float y0, float z0,
-                      float s1, float t1, float x1, float y1, float z1,
-                      float s2, float t2, float x2, float y2, float z2,
-                      float s3, float t3, float x3, float y3, float z3,
-                      Texture *tex)
-{
-    glBindTexture(GL_TEXTURE_2D, tex->getId());
-    glBegin(GL_TRIANGLE_STRIP);
-    glTexCoord2f(s3, t3); glVertex3f(x3, y3, z3);
-    glTexCoord2f(s2, t2); glVertex3f(x2, y2, z2);
-    glTexCoord2f(s0, t0); glVertex3f(x0, y0, z0);
-    glTexCoord2f(s1, t1); glVertex3f(x1, y1, z1);
-    glEnd();
-    xtraverts += 4;
-}
-
-VAR(skyclip, 0, 1, 1);
-
-float skyfloor = 1e16f;
-
-void draw_envbox(int w)
-{
-    extern float skyfloor;
-
-    float zclip = skyclip && skyfloor >= camera1->o.z ? 0.5f + float(skyfloor-camera1->o.z)/w : 0.0f,
-          vclip = 1-zclip,
-          z = 2*w*(vclip-0.5f);
-
-    if(vclip < 0) return;
-
-    glDepthMask(GL_FALSE);
-
-    draw_envbox_face(0.0f, 0.0f, -w, -w, -w,
-                     1.0f, 0.0f, -w,  w, -w,
-                     1.0f, vclip, -w,  w,  z,
-                     0.0f, vclip, -w, -w,  z, sky[0].isValid() ? &sky[0] : notexture);
-
-    draw_envbox_face(1.0f, vclip, +w, -w,  z,
-                     0.0f, vclip, +w,  w,  z,
-                     0.0f, 0.0f, +w,  w, -w,
-                     1.0f, 0.0f, +w, -w, -w, sky[1].isValid() ? &sky[1] : notexture);
-
-    draw_envbox_face(1.0f, vclip, -w, -w,  z,
-                     0.0f, vclip,  w, -w,  z,
-                     0.0f, 0.0f,  w, -w, -w,
-                     1.0f, 0.0f, -w, -w, -w, sky[2].isValid() ? &sky[2] : notexture);
-
-    draw_envbox_face(1.0f, vclip, +w,  w,  z,
-                     0.0f, vclip, -w,  w,  z,
-                     0.0f, 0.0f, -w,  w, -w,
-                     1.0f, 0.0f, +w,  w, -w, sky[3].isValid() ? &sky[3] : notexture);
-
-    if(!zclip)
-        draw_envbox_face(0.0f, 1.0f, -w,  w,  w,
-                         0.0f, 0.0f, +w,  w,  w,
-                         1.0f, 0.0f, +w, -w,  w,
-                         1.0f, 1.0f, -w, -w,  w, sky[4].isValid() ? &sky[4] : notexture);
-
-    draw_envbox_face(0.0f, 1.0f, +w,  w, -w,
-                     0.0f, 0.0f, -w,  w, -w,
-                     1.0f, 0.0f, -w, -w, -w,
-                     1.0f, 1.0f, +w, -w, -w, sky[5].isValid() ? &sky[5] : notexture);
-
-    glDepthMask(GL_TRUE);
-
-    skyfloor = 1e16f;
-}
-
-struct tmufunc
-{
-    GLenum combine, sources[3], ops[3];
-    int scale;
-};
-
-struct tmu
-{
-    GLenum mode;
-    GLfloat color[4];
-    tmufunc rgb, alpha;
-};
-
-#define INVALIDTMU \
-{ \
-    0, \
-    { -1, -1, -1, -1 }, \
-    { 0, { 0, 0, 0 }, { 0, 0, 0 }, 0 }, \
-    { 0, { 0, 0, 0 }, { 0, 0, 0 }, 0 } \
-}
-
-#define INITTMU \
-{ \
-    GL_MODULATE, \
-    { 0, 0, 0, 0 }, \
-    { GL_MODULATE, { GL_TEXTURE, GL_PREVIOUS_ARB, GL_CONSTANT_ARB }, { GL_SRC_COLOR, GL_SRC_COLOR, GL_SRC_ALPHA }, 1 }, \
-    { GL_MODULATE, { GL_TEXTURE, GL_PREVIOUS_ARB, GL_CONSTANT_ARB }, { GL_SRC_ALPHA, GL_SRC_ALPHA, GL_SRC_ALPHA }, 1 } \
-}
-
-#define MAXTMUS 4
-
-tmu tmus[MAXTMUS] =
-{
-    INVALIDTMU,
-    INVALIDTMU,
-    INVALIDTMU,
-    INVALIDTMU
-};
-
-VAR(maxtmus, 1, 0, 0);
-
-void parsetmufunc(tmufunc &f, const char *s)
-{
-    int arg = -1;
-    while(*s) {
-        switch(tolower(*s++)) {
-        case 't': f.sources[++arg] = GL_TEXTURE; f.ops[arg] = GL_SRC_COLOR; break;
-        case 'p': f.sources[++arg] = GL_PREVIOUS_ARB; f.ops[arg] = GL_SRC_COLOR; break;
-        case 'k': f.sources[++arg] = GL_CONSTANT_ARB; f.ops[arg] = GL_SRC_COLOR; break;
-        case 'c': f.sources[++arg] = GL_PRIMARY_COLOR_ARB; f.ops[arg] = GL_SRC_COLOR; break;
-        case '~': f.ops[arg] = GL_ONE_MINUS_SRC_COLOR; break;
-        case 'a': f.ops[arg] = f.ops[arg]==GL_ONE_MINUS_SRC_COLOR ? GL_ONE_MINUS_SRC_ALPHA : GL_SRC_ALPHA; break;
-        case '=': f.combine = GL_REPLACE; break;
-        case '*': f.combine = GL_MODULATE; break;
-        case '+': f.combine = GL_ADD; break;
-        case '-': f.combine = GL_SUBTRACT_ARB; break;
-        case ',':
-        case '@': f.combine = GL_INTERPOLATE_ARB; break;
-        case '.': f.combine = GL_DOT3_RGB_ARB; break;
-        case 'x': while(!isdigit(*s)) s++; f.scale = *s++-'0'; break;
-        }
-    }
-}
-
-void committmufunc(bool rgb, tmufunc &dst, tmufunc &src)
-{
-    if(dst.combine!=src.combine) glTexEnvi(GL_TEXTURE_ENV, rgb ? GL_COMBINE_RGB_ARB : GL_COMBINE_ALPHA_ARB, src.combine);
-    for (int i = 0; i < 3; i++) {
-        if(dst.sources[i]!=src.sources[i]) glTexEnvi(GL_TEXTURE_ENV, (rgb ? GL_SOURCE0_RGB_ARB : GL_SOURCE0_ALPHA_ARB)+i, src.sources[i]);
-        if(dst.ops[i]!=src.ops[i]) glTexEnvi(GL_TEXTURE_ENV, (rgb ? GL_OPERAND0_RGB_ARB : GL_OPERAND0_ALPHA_ARB)+i, src.ops[i]);
-    }
-    if(dst.scale!=src.scale) glTexEnvi(GL_TEXTURE_ENV, rgb ? GL_RGB_SCALE_ARB : GL_ALPHA_SCALE, src.scale);
-}
-
-void committmu(int n, tmu &f)
-{
-    if(n>=maxtmus) return;
-    if(tmus[n].mode!=f.mode) glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, f.mode);
-    if(memcmp(tmus[n].color, f.color, sizeof(f.color))) glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, f.color);
-    committmufunc(true, tmus[n].rgb, f.rgb);
-    committmufunc(false, tmus[n].alpha, f.alpha);
-    tmus[n] = f;
-}
-
-void resettmu(int n)
-{
-    tmu f = tmus[n];
-    f.mode = GL_MODULATE;
-    f.rgb.scale = 1;
-    f.alpha.scale = 1;
-    committmu(n, f);
-}
-
-void scaletmu(int n, int rgbscale, int alphascale)
-{
-    tmu f = tmus[n];
-    if(rgbscale) f.rgb.scale = rgbscale;
-    if(alphascale) f.alpha.scale = alphascale;
-    committmu(n, f);
-}
-
-void colortmu(int n, float r, float g, float b, float a)
-{
-    tmu f = tmus[n];
-    f.color[0] = r;
-    f.color[1] = g;
-    f.color[2] = b;
-    f.color[3] = a;
-    committmu(n, f);
-}
-
-void setuptmu(int n, const char *rgbfunc, const char *alphafunc)
-{
-    static tmu init = INITTMU;
-    tmu f = tmus[n];
-
-    f.mode = GL_COMBINE_ARB;
-    if(rgbfunc) parsetmufunc(f.rgb, rgbfunc);
-    else f.rgb = init.rgb;
-    if(alphafunc) parsetmufunc(f.alpha, alphafunc);
-    else f.alpha = init.alpha;
-
-    committmu(n, f);
-}
-
-void inittmus()
-{
-    GLint val;
-    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &val);
-    hwtexsize = val;
-
-    if(hasTE && !hasMT) {
-        maxtmus = 1;
-    }
-    else if(hasTE && hasMT) {
-        glGetIntegerv(GL_MAX_TEXTURE_UNITS_ARB, &val);
-        maxtmus = max(1, min(MAXTMUS, int(val)));
-        for (int i = 0; i < maxtmus; i++) {
-            glActiveTexture(GL_TEXTURE0_ARB+i);
-            resettmu(i);
-        }
-        glActiveTexture(GL_TEXTURE0_ARB);
-    }
-}
-
-void cleanuptmus()
-{
-    tmu invalidtmu = INVALIDTMU;
-    loopi(MAXTMUS) tmus[i] = invalidtmu;
-}
 
 Texture *e_wall = NULL, *e_floor = NULL, *e_ceil = NULL;
 

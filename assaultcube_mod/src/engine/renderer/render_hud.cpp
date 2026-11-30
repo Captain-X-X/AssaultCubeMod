@@ -1,8 +1,9 @@
 // renderhud.cpp: HUD rendering
+#include "pch.h"
 
-#include "cube.h"
+#include "api/gl/Texture.h"
+
 #include "render_hud.h"
-#include "texture.h"
 #include "render_text.h"
 #include "world_ocull.h"
 #include "world.h"
@@ -307,7 +308,7 @@ void loadcrosshair(char *c, char *name)
 
 COMMAND(loadcrosshair, "ss");
 
-void drawcrosshair(playerent *p, int n, color *c, float size)
+void drawcrosshair(playerent *p, int n, Vector4* c, float size)
 {
     Texture *crosshair = crosshairs[n];
     if(!crosshair)
@@ -320,7 +321,7 @@ void drawcrosshair(playerent *p, int n, color *c, float size)
     else glBlendFunc(GL_ONE, GL_ONE);
     glBindTexture(GL_TEXTURE_2D, crosshair->getId());
     glColor3ub(255,255,255);
-    if(c) glColor3f(c->r, c->g, c->b);
+    if(c) glColor3f(c->x, c->y, c->z);
     else if(crosshairfx || n==CROSSHAIR_TEAMMATE)
     {
         if(n==CROSSHAIR_TEAMMATE) glColor3ub(255, 0, 0);

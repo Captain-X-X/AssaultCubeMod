@@ -1,8 +1,8 @@
 #ifndef __CRYPTO_TOOLS_H__
 #define __CRYPTO_TOOLS_H__
 #include "pch.h"
-#include "tools/tools.h"
-#include "filestream.h"
+#include "tools.h"
+#include "FileStream.h"
 
 ///////////////////////// cryptography /////////////////////////////////
 
@@ -140,7 +140,7 @@ template<int BI_DIGITS> struct bigint
 
     template<int X_DIGITS, int Y_DIGITS> bigint &sub(const bigint<X_DIGITS> &x, const bigint<Y_DIGITS> &y)
     {
-        ASSERT(x >= y);
+        // ASSERT(x >= y);
         dbldigit borrow = 0;
         int i;
         for(i = 0; i < y.len || borrow; i++)
@@ -425,7 +425,7 @@ struct gfield : gfint
         }
         if(C >= P) gfint::sub(C, P);
         else { len = C.len; memcpy(digits, C.digits, len*sizeof(digit)); }
-        ASSERT(*this < P);
+        // ASSERT(*this < P);
         return true;
     }
     void invert() { invert(*this); }
@@ -447,7 +447,7 @@ struct gfield : gfint
 #if GF_BITS==224
 #error Unsupported GF
 #else
-        ASSERT((P.digits[0]%4)==3);
+        // ASSERT((P.digits[0]%4)==3);
         static const gfint Padd1div4(gfint(P).add(bigint<1>(1)).rshift(2));
         switch(legendre(x))
         {

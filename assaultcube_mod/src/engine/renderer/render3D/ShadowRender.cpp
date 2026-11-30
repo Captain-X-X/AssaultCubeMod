@@ -1,9 +1,10 @@
 // shadow.cpp: stencil shadow rendering
-
+#include "pch.h"
 #include "cube.h"
-#include "shadow.h"
+#include "ShadowRender.h"
 #include "entities.h"
-#include "render3D/ModelRender.h"
+#include "ModelRender.h"
+#include "../render_cubes.h"
 
 VARP(stencilshadow, 0, 40, 100);
 
@@ -155,7 +156,7 @@ static void addshadowtiles(float x1, float y1, float x2, float y2)
     for(int y = ty1; y <= ty2; y++) shadowtiles[y] |= mask;
 }
 
-bool addshadowbox(const vec &bbmin, const vec &bbmax, const vec &extrude, const glmatrixf &mat)
+bool addshadowbox(const Vector3& bbmin, const Vector3& bbmax, const Vector3& extrude, const glmatrixf &mat)
 {
     vec4 v[8];
     float sx1 = 1e16f, sy1 = 1e16f, sx2 = -1e16f, sy2 = -1e16f;
@@ -459,3 +460,186 @@ void drawstencilshadows()
     glEnable(GL_FOG);
 }
 
+/*
+* ==========
+* 
+* ==========
+*/
+vector<shadowvertex> shadowverts;
+
+static void resetshadowverts()
+{
+    shadowverts.setsize(0);
+
+    striptype = 0;
+}
+
+static void rendershadowstrips()
+{
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+
+    shadowvertex *buf = shadowverts.getbuf();
+    glVertexPointer(3, GL_FLOAT, sizeof(shadowvertex), &buf->x);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(shadowvertex), &buf->u);
+
+    loopj(renderedtexs)
+    {
+        stripbatch &sb = stripbatches[j];
+        RENDERSTRIPS(sb.tris, GL_TRIANGLES);
+        RENDERSTRIPS(sb.tristrips, GL_TRIANGLE_STRIP);
+        RENDERSTRIPS(sb.quads, GL_QUADS);
+    }
+    renderedtexs = 0;
+
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+
+    xtraverts += shadowverts.length();
+}
+
+#define shadowvert(v1, v2, v3) \
+{ \
+    shadowvertex &v = shadowverts.add(); \
+    v.x = (float)(v1); v.y = (float)(v2); v.z = (float)(v3); \
+}
+
+void rendershadow_tri(sqr *h, int x1, int y1, int x2, int y2, int x3, int y3)   // floor tris on a corner cube
+{
+    stripend(shadowverts);
+
+    shadowvert(x1, y1, h->floor);
+    shadowvert(x2, y2, h->floor);
+    shadowvert(x3, y3, h->floor);
+    addstrip(mergestrips ? GL_TRIANGLES : GL_TRIANGLE_STRIP, DEFAULT_FLOOR, shadowverts.length()-3, 3);
+}
+
+void rendershadow_tris(int x, int y, bool topleft, sqr *h1, sqr *h2)
+{
+    if(topleft)
+    {
+        if(h1) rendershadow_tri(h1, x+1, y+1, x, y+1, x, y);
+        if(h2) rendershadow_tri(h2, x, y, x+1, y, x+1, y+1);
+    }
+    else
+    {
+        if(h1) rendershadow_tri(h1, x, y, x+1, y, x, y+1);
+        if(h2) rendershadow_tri(h2, x+1, y, x+1, y+1, x, y+1);
+    }
+}
+
+static void rendershadow_flat(int x, int y, int h) // floor quads
+{
+    bool first = striptype!=STRIP_FLOOR || x!=ox+1 || h!=oh || y!=oy;
+
+    if(first)       // start strip here
+    {
+        stripend(shadowverts);
+        firstindex = shadowverts.length();
+        striptex = DEFAULT_FLOOR;
+        oh = h;
+        oy = y;
+        striptype = STRIP_FLOOR;
+        shadowvert(x, y+1, h);
+        shadowvert(x, y,   h);
+    }
+    else        // continue strip
+    {
+        shadowverts.setsize(shadowverts.length()-2);
+    }
+
+    shadowvert(x+1, y+1, h);
+    shadowvert(x+1, y,   h);
+
+    ox = x;
+}
+
+static void rendershadow_flatdelta(int x, int y, float h1, float h4, float h3, float h2)  // floor quads on a slope
+{
+    bool first = striptype!=STRIP_DELTA || x!=ox+1 || y!=oy;
+
+    if(first)
+    {
+        stripend(shadowverts);
+        firstindex = shadowverts.length();
+        striptex = DEFAULT_FLOOR;
+        oy = y;
+        striptype = STRIP_DELTA;
+        shadowvert(x, y+1, h2);
+        shadowvert(x, y,   h1);
+    }
+
+    shadowvert(x+1, y+1, h3);
+    shadowvert(x+1, y,   h4);
+
+    ox = x;
+}
+
+void rendershadow(int x, int y, int xs, int ys, const Vector3& texgenS, const Vector3& texgenT)
+{
+    x = max(x, 1);
+    y = max(y, 1);
+    xs = min(xs, ssize-1);
+    ys = min(ys, ssize-1);
+
+    resetshadowverts();
+
+    #define df(x) s->floor-(x->vdelta/4.0f)
+
+    sqr *w = wmip[0];
+    for(int yy = y; yy<ys; yy++) for(int xx = x; xx<xs; xx++)
+    {
+        sqr *s = SW(w,xx,yy);
+        if(s->type==SPACE || s->type==CHF)
+        {
+            rendershadow_flat(xx, yy, s->floor);
+        }
+        else if(s->type==FHF)
+        {
+            sqr *t = SW(s,1,0), *u = SW(s,1,1), *v = SW(s,0,1);
+            rendershadow_flatdelta(xx, yy, df(s), df(t), df(u), df(v));
+        }
+        else if(s->type==CORNER)
+        {
+            sqr *t = SW(s,1,0), *v = SW(s,0,1), *w = SW(s,0,-1), *z = SW(s,-1,0);
+            bool topleft = true;
+            sqr *h1 = NULL, *h2 = NULL;
+            if(SOLID(z))
+            {
+                if(SOLID(w))      { h2 = s; topleft = false; }
+                else if(SOLID(v)) { h2 = s; }
+            }
+            else if(SOLID(t))
+            {
+                if(SOLID(w))      { h1 = s; }
+                else if(SOLID(v)) { h1 = s; topleft = false; }
+            }
+            else
+            {
+                bool wv = w->ceil-w->floor < v->ceil-v->floor;
+                if(z->ceil-z->floor < t->ceil-t->floor)
+                {
+                    if(wv) { h1 = s; h2 = v; topleft = false; }
+                    else   { h1 = s; h2 = w; }
+                }
+                else
+                {
+                    if(wv) { h2 = s; h1 = v; }
+                    else   { h2 = s; h1 = w; topleft = false; }
+                }
+            }
+            rendershadow_tris(xx, yy, topleft, h1, h2);
+        }
+    }
+
+    stripend(shadowverts);
+
+    for(shadowvertex *v = shadowverts.getbuf(), *end = &v[shadowverts.length()]; v < end; v++)
+    {
+        float vx = v->x, vy = v->y;
+        v->u = vx*texgenS.x + vy*texgenS.y + texgenS.z;
+        v->v = vx*texgenT.x + vy*texgenT.y + texgenT.z;
+    }
+
+    rendershadowstrips();
+}

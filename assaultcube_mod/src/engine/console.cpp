@@ -6,13 +6,13 @@
 #include "client/client.h"
 #include "client/clientgame.h"
 
-#include "renderer/shadow.h"
+#include "renderer/api/gl/Texture.h"
+#include "renderer/render3D/ShadowRender.h"
 #include "renderer/render_text.h"
 // #include "renderer/render_model.h"
 #include "renderer/render_hud.h"
 #include "renderer/render_particles.h"
 #include "renderer/rendergl.h"
-#include "renderer/texture.h"
 #include "renderer/world_ocull.h"
 #include "physics.h"
 

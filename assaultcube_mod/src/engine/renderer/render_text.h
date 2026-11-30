@@ -1,7 +1,7 @@
 #ifndef RENDERTEXT_H
 #define RENDERTEXT_H
 #include "cube.h"
-#include "texture.h"
+#include "types/Material.h"
 
 struct font
 {

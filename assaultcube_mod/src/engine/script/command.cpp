@@ -3,7 +3,7 @@
 
 #include "cube.h"
 #include "command.h"
-#include "renderer/texture.h"
+#include "renderer/api/gl/Texture.h"
 
 bool allowidentaccess(ident *id);
 char *exchangestr(char *o, const char *n) { delete[] o; return newstring(n); }
@@ -1518,7 +1518,7 @@ void pushscontext(int newcontext)
 
 int popscontext()
 {
-    ASSERT(contextstack.length() > 0);
+    // ASSERT(contextstack.length() > 0);
     int old = execcontext;
     execcontext = contextstack.pop();
 
@@ -1560,7 +1560,7 @@ void sealcontexts() { contextsealed = true; }
 
 bool allowidentaccess(ident *id) // check if ident is allowed in current context
 {
-    ASSERT(execcontext >= 0 && execcontext < IEXC_NUM);
+    // ASSERT(execcontext >= 0 && execcontext < IEXC_NUM);
     if(!id) return false;
     if(!contextisolated[execcontext]) return true; // only check if context is isolated
     return execcontext <= id->context;

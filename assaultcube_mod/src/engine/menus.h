@@ -7,8 +7,8 @@ extern bool needscoresreorder;
 void rendermenu();
 bool menuvisible();
 void menureset(void *menu);
-void menumanual(void *menu, char *text, char *action = NULL, color *bgcolor = NULL, const char *desc = NULL);
-void menuimagemanual(void *menu, const char *filename1, const char *filename2, char *text, char *action = NULL, color *bgcolor = NULL, const char *desc = NULL);
+void menumanual(void *menu, char *text, char *action = NULL, Vector4* bgcolor = NULL, const char *desc = NULL);
+void menuimagemanual(void *menu, const char *filename1, const char *filename2, char *text, char *action = NULL, Vector4* bgcolor = NULL, const char *desc = NULL);
 void menutitle(void *menu, const char *title = NULL);
 void menuheader(void *menu, char *header = NULL, char *footer = NULL);
 bool menukey(int code, bool isdown, int unicode, SDLMod mod = KMOD_NONE);
@@ -25,9 +25,9 @@ void refreshapplymenu(void *menu, bool init);
 struct mitem
 {
     struct gmenu *parent;
-    color *bgcolor;
+    Vector4* bgcolor;
 
-    mitem(gmenu *parent, color *bgcolor, int type) : parent(parent), bgcolor(bgcolor), type(type) {}
+    mitem(gmenu *parent, Vector4* bgcolor, int type) : parent(parent), bgcolor(bgcolor), type(type) {}
     virtual ~mitem() {}
 
     virtual void render(int x, int y, int w);
@@ -40,8 +40,8 @@ struct mitem
     virtual const char *gettext() { return NULL; }
     virtual const char *getaction() { return NULL; }
     bool isselection();
-    void renderbg(int x, int y, int w, color *c);
-    static color gray, white, whitepulse;
+    void renderbg(int x, int y, int w, Vector4* c);
+    static Vector4 gray, white, whitepulse;
     int type;
 
     enum { TYPE_TEXTINPUT, TYPE_KEYINPUT, TYPE_CHECKBOX, TYPE_MANUAL, TYPE_SLIDER };

@@ -1,10 +1,12 @@
 // rendercubes.cpp: sits in between worldrender.cpp and rendergl.cpp and fills the vertex array for different cube surfaces.
 
-#include "cube.h"
+#include "pch.h"
+#include "api/gl/Texture.h"
+
 #include "render_cubes.h"
 #include "render_hud.h"
 #include "water.h"
-#include "texture.h"
+#include "Skybox.h"
 
 vector<vertex> verts;
 
@@ -24,29 +26,12 @@ void setupstrips()
     glTexCoordPointer(2, GL_FLOAT, sizeof(vertex), &buf->u);
 }
 
-struct strips { vector<GLint> first; vector<GLsizei> count; };
-
-struct stripbatch
-{
-    int tex;
-    strips tris, tristrips, quads;
-};
-
 stripbatch skystrips = { DEFAULT_SKY };
 stripbatch stripbatches[256];
 uchar renderedtex[256];
 int renderedtexs = 0;
 
 extern int ati_mda_bug;
-
-#define RENDERSTRIPS(strips, type) \
-    if(strips.first.length()) \
-    { \
-        if(hasMDA && !ati_mda_bug) glMultiDrawArrays(type, strips.first.getbuf(), strips.count.getbuf(), strips.first.length()); \
-        else loopv(strips.first) glDrawArrays(type, strips.first[i], strips.count[i]); \
-        strips.first.setsize(0); \
-        strips.count.setsize(0); \
-    }
 
 void renderstripssky()
 {
@@ -80,24 +65,24 @@ void renderstrips()
 void addstrip(int type, int tex, int start, int n)
 {
     stripbatch *sb = NULL;
-    if(tex==DEFAULT_SKY)
-    {
-        if(minimap) return;
+    if (tex == DEFAULT_SKY) {
+        if (minimap) {
+            return;
+        }
         sb = &skystrips;
-        loopi(n) skyfloor = min(skyfloor, verts[start + i].z);
+        for (int i = 0; i < n; i++) {
+            skyfloor = min(skyfloor, verts[start + i].z);
+        }
     }
-    else
-    {
+    else {
         sb = &stripbatches[renderedtex[tex]];
-        if(sb->tex!=tex || sb>=&stripbatches[renderedtexs])
-        {
+        if (sb->tex!=tex || sb>=&stripbatches[renderedtexs]) {
             sb = &stripbatches[renderedtex[tex] = renderedtexs++];
             sb->tex = tex;
         }
     }
     strips &s = (type==GL_QUADS ? sb->quads : (type==GL_TRIANGLES ? sb->tris : sb->tristrips));
-    if(type!=GL_TRIANGLE_STRIP && s.first.length() && s.first.last()+s.count.last() == start)
-    {
+    if(type!=GL_TRIANGLE_STRIP && s.first.length() && s.first.last()+s.count.last() == start) {
         s.count.last() += n;
         return;
     }
@@ -117,13 +102,6 @@ void addstrip(int type, int tex, int start, int n)
     v.r = ls->r; v.g = ls->g; v.b = ls->b; v.a = 255; \
 }
 
-enum
-{
-    STRIP_FLOOR = 1,
-    STRIP_DELTA,
-    STRIP_WALL
-};
-
 int nquads;
 
 // for testing purpose. UNDOME on release.
@@ -139,27 +117,36 @@ bool ohf;
 int firstindex;
 bool showm = false;
 
-void showmip() { showm = !showm; }
-void mipstats(int a, int b, int c) { if(showm) conoutf("1x1/2x2/4x4: %d / %d / %d", a, b, c); }
+void showmip() 
+{ 
+    showm = !showm; 
+}
+void mipstats(int a, int b, int c) 
+{ 
+    if(showm) {
+        conoutf("1x1/2x2/4x4: %d / %d / %d", a, b, c); 
+    }
+}
 
 COMMAND(showmip, "");
 
 VAR(mergestrips, 0, 1, 1);
 
 #define stripend(verts) \
-    if(striptype) \
-    { \
+    if(striptype) { \
         int type = GL_TRIANGLE_STRIP, len = verts.length()-firstindex; \
-        if(mergestrips) switch(len) \
-        { \
-            case 3: type = GL_TRIANGLES; break; \
-            case 4: type = GL_QUADS; swap(verts.last(), verts[verts.length()-2]); break; \
+        if(mergestrips) switch(len) { \
+        case 3: type = GL_TRIANGLES; break; \
+        case 4: type = GL_QUADS; swap(verts.last(), verts[verts.length()-2]); break; \
         } \
         addstrip(type, striptex, firstindex, len); \
         striptype = 0; \
     }
 
-void finishstrips() { stripend(verts); }
+void finishstrips() 
+{ 
+    stripend(verts); 
+}
 
 sqr sbright, sdark;
 VARP(lighterror, 1, 4, 100);
@@ -312,16 +299,13 @@ void render_2tris(sqr *h, sqr *s, int x1, int y1, int x2, int y2, int x3, int y3
     nquads++;
 }
 
-void render_tris(int x, int y, int size, bool topleft,
-                 sqr *h1, sqr *h2, sqr *s, sqr *t, sqr *u, sqr *v)
+void render_tris(int x, int y, int size, bool topleft, sqr *h1, sqr *h2, sqr *s, sqr *t, sqr *u, sqr *v)
 {
-    if(topleft)
-    {
+    if(topleft) {
         if(h1) render_2tris(h1, s, x+size, y+size, x, y+size, x, y, u, v, s);
         if(h2) render_2tris(h2, s, x, y, x+size, y, x+size, y+size, s, t, v);
     }
-    else
-    {
+    else {
         if(h1) render_2tris(h1, s, x, y, x+size, y, x, y+size, s, t, u);
         if(h2) render_2tris(h2, s, x+size, y, x+size, y+size, x, y+size, t, u, v);
     }
@@ -329,7 +313,10 @@ void render_tris(int x, int y, int size, bool topleft,
 
 void render_square(int wtex, float floor1, float floor2, float ceil1, float ceil2, int x1, int y1, int x2, int y2, int size, sqr *l1, sqr *l2, bool flip, int dir)   // wall quads
 {
-    if(showm) { l1 = &sbright; l2 = &sdark; }
+    if(showm) { 
+        l1 = &sbright; 
+        l2 = &sdark; 
+    }
 
     Texture *t = lookupworldtexture(wtex);
     float xf = TEXTURESCALE/t->getWidth();
@@ -340,20 +327,17 @@ void render_square(int wtex, float floor1, float floor2, float ceil1, float ceil
     bool first = striptype!=STRIP_WALL || striptex!=wtex || ox!=x1 || oy!=y1 || ofloor!=floor1 || oceil!=ceil1 || odir!=dir,
          hf = floor1!=floor2 || ceil1!=ceil2;
 
-    if(first)
-    {
+    if(first) {
         stripend(verts);
         firstindex = verts.length();
         striptex = wtex;
         striptype = STRIP_WALL;
 
-        if(!flip)
-        {
+        if(!flip) {
             vert(x1, y1, ceil1,  l1, xo, yf*ceil1);
             vert(x1, y1, floor1, l1, xo, yf*floor1);
         }
-        else
-        {
+        else {
             vert(x1, y1, floor1, l1, xo, yf*floor1);
             vert(x1, y1, ceil1,  l1, xo, yf*ceil1);
         }
@@ -361,8 +345,7 @@ void render_square(int wtex, float floor1, float floor2, float ceil1, float ceil
         ol1g = l1->g;
         ol1b = l1->b;
     }
-    else        // continue strip
-    {
+    else { // continue strip
         int lighterr = lighterror*2;
         if((!hf && !ohf)
         && ((abs(ol1r-l2->r)<lighterr && abs(ol1g-l2->g)<lighterr && abs(ol1b-l2->b)<lighterr) || !wtex))       // skip vertices if light values are close enough
@@ -370,8 +353,7 @@ void render_square(int wtex, float floor1, float floor2, float ceil1, float ceil
             verts.setsize(verts.length()-2);
             nquads--;
         }
-        else
-        {
+        else {
             uchar *p1 = (uchar *)(&verts[verts.length()-1].r);
             ol1r = p1[0];
             ol1g = p1[1];
@@ -379,13 +361,11 @@ void render_square(int wtex, float floor1, float floor2, float ceil1, float ceil
         }
     }
 
-    if(!flip)
-    {
+    if(!flip) {
         vert(x2, y2, ceil2,  l2, xo+xs, yf*ceil2);
         vert(x2, y2, floor2, l2, xo+xs, yf*floor2);
     }
-    else
-    {
+    else {
         vert(x2, y2, floor2, l2, xo+xs, yf*floor2);
         vert(x2, y2, ceil2,  l2, xo+xs, yf*ceil2);
     }
@@ -411,184 +391,3 @@ void resetcubes()
 
     resetwater();
 }
-
-struct shadowvertex { float u, v, x, y, z; };
-vector<shadowvertex> shadowverts;
-
-static void resetshadowverts()
-{
-    shadowverts.setsize(0);
-
-    striptype = 0;
-}
-
-static void rendershadowstrips()
-{
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-
-    shadowvertex *buf = shadowverts.getbuf();
-    glVertexPointer(3, GL_FLOAT, sizeof(shadowvertex), &buf->x);
-    glTexCoordPointer(2, GL_FLOAT, sizeof(shadowvertex), &buf->u);
-
-    loopj(renderedtexs)
-    {
-        stripbatch &sb = stripbatches[j];
-        RENDERSTRIPS(sb.tris, GL_TRIANGLES);
-        RENDERSTRIPS(sb.tristrips, GL_TRIANGLE_STRIP);
-        RENDERSTRIPS(sb.quads, GL_QUADS);
-    }
-    renderedtexs = 0;
-
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-
-    xtraverts += shadowverts.length();
-}
-
-#define shadowvert(v1, v2, v3) \
-{ \
-    shadowvertex &v = shadowverts.add(); \
-    v.x = (float)(v1); v.y = (float)(v2); v.z = (float)(v3); \
-}
-
-void rendershadow_tri(sqr *h, int x1, int y1, int x2, int y2, int x3, int y3)   // floor tris on a corner cube
-{
-    stripend(shadowverts);
-
-    shadowvert(x1, y1, h->floor);
-    shadowvert(x2, y2, h->floor);
-    shadowvert(x3, y3, h->floor);
-    addstrip(mergestrips ? GL_TRIANGLES : GL_TRIANGLE_STRIP, DEFAULT_FLOOR, shadowverts.length()-3, 3);
-}
-
-void rendershadow_tris(int x, int y, bool topleft, sqr *h1, sqr *h2)
-{
-    if(topleft)
-    {
-        if(h1) rendershadow_tri(h1, x+1, y+1, x, y+1, x, y);
-        if(h2) rendershadow_tri(h2, x, y, x+1, y, x+1, y+1);
-    }
-    else
-    {
-        if(h1) rendershadow_tri(h1, x, y, x+1, y, x, y+1);
-        if(h2) rendershadow_tri(h2, x+1, y, x+1, y+1, x, y+1);
-    }
-}
-
-static void rendershadow_flat(int x, int y, int h) // floor quads
-{
-    bool first = striptype!=STRIP_FLOOR || x!=ox+1 || h!=oh || y!=oy;
-
-    if(first)       // start strip here
-    {
-        stripend(shadowverts);
-        firstindex = shadowverts.length();
-        striptex = DEFAULT_FLOOR;
-        oh = h;
-        oy = y;
-        striptype = STRIP_FLOOR;
-        shadowvert(x, y+1, h);
-        shadowvert(x, y,   h);
-    }
-    else        // continue strip
-    {
-        shadowverts.setsize(shadowverts.length()-2);
-    }
-
-    shadowvert(x+1, y+1, h);
-    shadowvert(x+1, y,   h);
-
-    ox = x;
-}
-
-static void rendershadow_flatdelta(int x, int y, float h1, float h4, float h3, float h2)  // floor quads on a slope
-{
-    bool first = striptype!=STRIP_DELTA || x!=ox+1 || y!=oy;
-
-    if(first)
-    {
-        stripend(shadowverts);
-        firstindex = shadowverts.length();
-        striptex = DEFAULT_FLOOR;
-        oy = y;
-        striptype = STRIP_DELTA;
-        shadowvert(x, y+1, h2);
-        shadowvert(x, y,   h1);
-    }
-
-    shadowvert(x+1, y+1, h3);
-    shadowvert(x+1, y,   h4);
-
-    ox = x;
-}
-
-void rendershadow(int x, int y, int xs, int ys, const vec &texgenS, const vec &texgenT)
-{
-    x = max(x, 1);
-    y = max(y, 1);
-    xs = min(xs, ssize-1);
-    ys = min(ys, ssize-1);
-
-    resetshadowverts();
-
-    #define df(x) s->floor-(x->vdelta/4.0f)
-
-    sqr *w = wmip[0];
-    for(int yy = y; yy<ys; yy++) for(int xx = x; xx<xs; xx++)
-    {
-        sqr *s = SW(w,xx,yy);
-        if(s->type==SPACE || s->type==CHF)
-        {
-            rendershadow_flat(xx, yy, s->floor);
-        }
-        else if(s->type==FHF)
-        {
-            sqr *t = SW(s,1,0), *u = SW(s,1,1), *v = SW(s,0,1);
-            rendershadow_flatdelta(xx, yy, df(s), df(t), df(u), df(v));
-        }
-        else if(s->type==CORNER)
-        {
-            sqr *t = SW(s,1,0), *v = SW(s,0,1), *w = SW(s,0,-1), *z = SW(s,-1,0);
-            bool topleft = true;
-            sqr *h1 = NULL, *h2 = NULL;
-            if(SOLID(z))
-            {
-                if(SOLID(w))      { h2 = s; topleft = false; }
-                else if(SOLID(v)) { h2 = s; }
-            }
-            else if(SOLID(t))
-            {
-                if(SOLID(w))      { h1 = s; }
-                else if(SOLID(v)) { h1 = s; topleft = false; }
-            }
-            else
-            {
-                bool wv = w->ceil-w->floor < v->ceil-v->floor;
-                if(z->ceil-z->floor < t->ceil-t->floor)
-                {
-                    if(wv) { h1 = s; h2 = v; topleft = false; }
-                    else   { h1 = s; h2 = w; }
-                }
-                else
-                {
-                    if(wv) { h2 = s; h1 = v; }
-                    else   { h2 = s; h1 = w; topleft = false; }
-                }
-            }
-            rendershadow_tris(xx, yy, topleft, h1, h2);
-        }
-    }
-
-    stripend(shadowverts);
-
-    for(shadowvertex *v = shadowverts.getbuf(), *end = &v[shadowverts.length()]; v < end; v++)
-    {
-        float vx = v->x, vy = v->y;
-        v->u = vx*texgenS.x + vy*texgenS.y + texgenS.z;
-        v->v = vx*texgenT.x + vy*texgenT.y + texgenT.z;
-    }
-
-    rendershadowstrips();
-}
-

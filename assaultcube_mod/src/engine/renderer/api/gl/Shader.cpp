@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Shader.h"
 #include "glutil.h"
-#include "tools/filestream.h"
+#include "tools/FileStream.h"
 
 int Shader::getUniform(const std::string& name)
 {

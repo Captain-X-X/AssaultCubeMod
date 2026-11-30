@@ -966,7 +966,7 @@ enum { NS_NONE, NS_ACTIVATED = 0, NS_THROWN, NS_EXPLODED };
 
 grenadeent::grenadeent (playerent *owner, int millis)
 {
-    ASSERT(owner);
+    // ASSERT(owner);
     nadestate = NS_NONE;
     local = owner==player1;
     bounceent::owner = owner;

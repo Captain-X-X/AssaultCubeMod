@@ -2,7 +2,7 @@
 
 #include "cube.h"
 
-#include "renderer/texture.h"
+// #include "renderer/texture.h"
 
 #define DEBUGCOND (audiodebug==1)
 
@@ -15,7 +15,7 @@ source::source()
     : id(0), owner(NULL), locked(false), valid(false), priority(SP_NORMAL)
 {
     valid = generate();
-    ASSERT(!valid || alIsSource(id));
+    // ASSERT(!valid || alIsSource(id));
 }
 
 source::~source()
@@ -26,7 +26,7 @@ source::~source()
 void source::lock()
 {
     locked = true;
-    DEBUG("source locked, " << lastmillis);
+    // DEBUG("source locked, " << lastmillis);
 }
 
 void source::unlock()
@@ -35,12 +35,12 @@ void source::unlock()
     owner = NULL;
     stop();
     buffer(0);
-    DEBUG("source unlocked, " << lastmillis);
+    // DEBUG("source unlocked, " << lastmillis);
 }
 
 void source::reset()
 {
-    ASSERT(alIsSource(id));
+    // ASSERT(alIsSource(id));
     owner = NULL;
     locked = false;
     priority = SP_NORMAL;
@@ -66,7 +66,7 @@ void source::reset()
 
 void source::init(sourceowner *o)
 {
-    ASSERT(o);
+    // ASSERT(o);
     owner = o;
 }
 

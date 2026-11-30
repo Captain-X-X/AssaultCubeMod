@@ -3,7 +3,7 @@
 #include "maths/maths_func.h"
 #include "../render3D/Model.h"
 #include "../world_light.h"
-#include "../shadow.h"
+#include "../render3D/ShadowRender.h"
 
 extern int dynshadowsize;
 extern int aadynshadow;

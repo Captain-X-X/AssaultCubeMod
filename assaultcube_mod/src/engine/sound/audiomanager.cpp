@@ -490,8 +490,8 @@ location *audiomanager::_playsound(int n, const worldobjreference &r, int priori
 {
     if(nosound || !soundvol) return NULL;
     if(soundmuted(n)) return NULL;
-    DEBUGVAR(n);
-    DEBUGVAR(priority);
+    // DEBUGVAR(n);
+    // DEBUGVAR(priority);
 
     if(r.type!=worldobjreference::WR_ENTITY)
     {
@@ -501,7 +501,7 @@ location *audiomanager::_playsound(int n, const worldobjreference &r, int priori
         lastsoundmillis = totalmillis;
         if(maxsoundsatonce && soundsatonce>maxsoundsatonce)
         {
-            DEBUGVAR(soundsatonce);
+            // DEBUGVAR(soundsatonce);
             return NULL;
         }
     }
@@ -691,7 +691,7 @@ bool camerareference::operator==(const worldobjreference &other)
 
 physentreference::physentreference(physent *ref) : worldobjreference(WR_PHYSENT)
 {
-    ASSERT(ref);
+    // ASSERT(ref);
     phys = ref;
 }
 
@@ -719,7 +719,7 @@ bool physentreference::operator==(const worldobjreference &other)
 
 entityreference::entityreference(entity *ref) : worldobjreference(WR_ENTITY)
 {
-    ASSERT(ref);
+    // ASSERT(ref);
     ent = ref;
 }
 

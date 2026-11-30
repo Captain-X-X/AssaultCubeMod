@@ -4,6 +4,7 @@
 #include "render_particles.h"
 #include "physics.h"
 #include "client/client.h"
+#include "world_light.h"
 
 static GLushort *hemiindices = NULL;
 static vec *hemiverts = NULL;
@@ -96,7 +97,7 @@ void setupexplosion()
         loopi(heminumverts)
         {
             expvert &e = expverts[i];
-            vec &v = hemiverts[i];
+            Vector3& v = hemiverts[i];
             e.u = v.x*0.5f + 0.001f*lastmillis;
             e.v = v.y*0.5f + 0.001f*lastmillis;
             e.s = v.x*0.5f + 0.5f;
@@ -226,7 +227,7 @@ void particlereset()
     }
 }
 
-void newparticle(const vec &o, const vec &d, int fade, int type)
+void newparticle(const Vector3& o, const Vector3& d, int fade, int type)
 {
     if(OUTBORD((int)o.x, (int)o.y)) return;
 
@@ -547,7 +548,7 @@ void render_particles(int time, int typemask)
     }
 }
 
-void particle_emit(int type, int *args, int basetime, int seed, const vec &p)
+void particle_emit(int type, int *args, int basetime, int seed, const Vector3& p)
 {
     if(type<0 || type>=MAXPARTYPES) return;
     parttype &pt = parttypes[type];
@@ -560,13 +561,13 @@ void particle_emit(int type, int *args, int basetime, int seed, const vec &p)
     else particle_splash(type, args[0], args[1], p);
 }
 
-void particle_flash(int type, float scale, float angle, const vec &p)
+void particle_flash(int type, float scale, float angle, const Vector3& p)
 {
     angle *= RAD;
     newparticle(p, vec(cosf(angle), sinf(angle), scale), 0, type);
 }
 
-void particle_splash(int type, int num, int fade, const vec &p)
+void particle_splash(int type, int num, int fade, const Vector3& p)
 {
     if(parttypes[type].type==PT_BLOOD && !blood) return;
     loopi(num)
@@ -587,7 +588,7 @@ void particle_splash(int type, int num, int fade, const vec &p)
 
 VARP(maxtrail, 1, 500, 10000);
 
-void particle_trail(int type, int fade, const vec &s, const vec &e)
+void particle_trail(int type, int fade, const Vector3& s, const Vector3& e)
 {
     vec v;
     float d = e.dist(s, v);
@@ -602,7 +603,7 @@ void particle_trail(int type, int fade, const vec &s, const vec &e)
     }
 }
 
-void particle_fireball(int type, const vec &o)
+void particle_fireball(int type, const Vector3& o)
 {
     newparticle(o, vec(0, 0, 0), (int)((parttypes[type].sz-1.0f)*100.0f), type);
 }
@@ -613,8 +614,8 @@ VARP(bulletholettl, 0, 10000, 30000);
 VARP(bulletbouncesoundrad, 0, 15, 1000);
 
 // 2011jun18: shotty decals
-//bool addbullethole(dynent *d, const vec &from, const vec &to, float radius, bool noisy)
-bool addbullethole(dynent *d, const vec &from, const vec &to, float radius, bool noisy, int type)
+//bool addbullethole(dynent *d, const Vector3& from, const Vector3& to, float radius, bool noisy)
+bool addbullethole(dynent *d, const Vector3& from, const Vector3& to, float radius, bool noisy, int type)
 {
     if(!bulletholettl || !bullethole) return false;
     vec surface, ray(to);
@@ -640,7 +641,7 @@ bool addbullethole(dynent *d, const vec &from, const vec &to, float radius, bool
 VARP(scorch, 0, 1, 1);
 VARP(scorchttl, 0, 10000, 30000);
 
-bool addscorchmark(vec &o, float radius)
+bool addscorchmark(Vector3& o, float radius)
 {
     if(!scorchttl || !scorch) return false;
     sqr *s = S((int)o.x, (int)o.y);
@@ -656,7 +657,7 @@ VARP(bulletairsoundrad, 0, 15, 1000);
 VARP(bulletairsoundsourcerad, 0, 8, 1000);
 VARP(bulletairsounddestrad, 0, 8, 1000);
 
-void addshotline(dynent *pl, const vec &from, const vec &to)
+void addshotline(dynent *pl, const Vector3& from, const Vector3& to)
 {
     if(pl == player1 || !shotlinettl || !shotline) return;
     bool fx = shotlinettl > 0 && (player1->isspectating() || !multiplayer(false)); // allow fx only in spect mode and locally

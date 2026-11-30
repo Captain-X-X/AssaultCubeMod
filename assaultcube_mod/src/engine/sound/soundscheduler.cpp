@@ -63,7 +63,7 @@ source *sourcescheduler::newsource(int priority, const vec &o)
 {
     if(!sources.length()) 
     {
-        DEBUG("empty source collection");
+        // DEBUG("empty source collection");
         return NULL;
     }
 
@@ -71,7 +71,7 @@ source *sourcescheduler::newsource(int priority, const vec &o)
 
     // reserve some sources for sounds of higher priority
     int reserved = (SP_HIGHEST-priority)*soundschedreserve;
-    DEBUGVAR(reserved);
+    // DEBUGVAR(reserved);
     
     // search unused source
     loopv(sources) 
@@ -79,19 +79,19 @@ source *sourcescheduler::newsource(int priority, const vec &o)
         if(!sources[i]->locked && reserved--<=0)
         {
             src = sources[i];
-            DEBUGVAR(src);
+            // DEBUGVAR(src);
             break;
         }
     }
 
     if(!src) 
     {
-        DEBUG("no empty source found");
+        // DEBUG("no empty source found");
 
         // low priority sounds can't replace others
         if(SP_LOW==priority)
         {
-            DEBUG("low prio sound aborted");
+            // DEBUG("low prio sound aborted");
             return NULL;
         }
 
@@ -124,13 +124,13 @@ source *sourcescheduler::newsource(int priority, const vec &o)
         {
             src = worstsource;
             src->onreassign(); // inform previous owner about the take-over
-            DEBUG("replaced sound of same prio");
+            // DEBUG("replaced sound of same prio");
         }
     }
 
     if(!src) 
     {
-        DEBUG("sound aborted, no channel takeover possible");
+        // DEBUG("sound aborted, no channel takeover possible");
         return NULL;
     }
 
@@ -143,12 +143,12 @@ source *sourcescheduler::newsource(int priority, const vec &o)
 // give source back to the pool
 void sourcescheduler::releasesource(source *src)
 {
-    ASSERT(src);
-    ASSERT(src->locked); // detect double release
+    // ASSERT(src);
+    // ASSERT(src->locked); // detect double release
 
     if(!src) return;
     
-    DEBUG("unlocking source");
+    // DEBUG("unlocking source");
     
     src->unlock();
 
@@ -156,7 +156,7 @@ void sourcescheduler::releasesource(source *src)
     {
         sources.removeobj(src);
         delete src;
-        DEBUG("source deleted");
+        // DEBUG("source deleted");
     }
 }
 

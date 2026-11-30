@@ -7,13 +7,14 @@
 #include "client/clientgame.h"
 #include "server/protocol.h"
 
-#include "renderer/shadow.h"
-#include "renderer/render_text.h"
+#include "renderer/api/gl/Texture.h"
+#include "renderer/render3D/ShadowRender.h"
 #include "renderer/render3D/ModelRender.h"
+
+#include "renderer/render_text.h"
 #include "renderer/render_hud.h"
 #include "renderer/render_particles.h"
 #include "renderer/rendergl.h"
-#include "renderer/texture.h"
 #include "renderer/world_ocull.h"
 
 #include "editing.h"
@@ -24,7 +25,7 @@ extern int stringsort(const char **a, const char **b);
 
 hashtable<const char *, gmenu> menus;
 gmenu *curmenu = NULL, *lastmenu = NULL;
-color *menuselbgcolor = NULL;
+Vector4* menuselbgcolor = NULL;
 
 vector<gmenu *> menustack;
 
@@ -195,7 +196,7 @@ void mitem::render(int x, int y, int w)
     else if(bgcolor) renderbg(x, y, w, bgcolor);
 }
 
-void mitem::renderbg(int x, int y, int w, color *c)
+void mitem::renderbg(int x, int y, int w, Vector4* c)
 {
     if(isselection()) blendbox(x-FONTH/4, y-FONTH/6, x+w+FONTH/4, y+FONTH+FONTH/6, false, -1, c);
     else blendbox(x, y, x+w, y+FONTH, false, -1, c);
@@ -203,9 +204,9 @@ void mitem::renderbg(int x, int y, int w, color *c)
 
 bool mitem::isselection() { return parent->allowinput && !parent->hotkeys && parent->items.inrange(parent->menusel) && parent->items[parent->menusel]==this; }
 
-color mitem::gray(0.2f, 0.2f, 0.2f);
-color mitem::white(1.0f, 1.0f, 1.0f);
-color mitem::whitepulse(1.0f, 1.0f, 1.0f);
+Vector4 mitem::gray(0.2f, 0.2f, 0.2f);
+Vector4 mitem::white(1.0f, 1.0f, 1.0f);
+Vector4 mitem::whitepulse(1.0f, 1.0f, 1.0f);
 
 // text item
 
@@ -213,7 +214,7 @@ struct mitemmanual : mitem
 {
     const char *text, *action, *hoveraction, *desc;
 
-    mitemmanual(gmenu *parent, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc) : mitem(parent, bgcolor, mitem::TYPE_MANUAL), text(text), action(action), hoveraction(hoveraction), desc(desc) {}
+    mitemmanual(gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc) : mitem(parent, bgcolor, mitem::TYPE_MANUAL), text(text), action(action), hoveraction(hoveraction), desc(desc) {}
 
     virtual int width() { return text_width(text); }
 
@@ -252,7 +253,7 @@ struct mitemmanual : mitem
 
 struct mitemtext : mitemmanual
 {
-    mitemtext(gmenu *parent, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, hoveraction, bgcolor, desc) {}
+    mitemtext(gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, hoveraction, bgcolor, desc) {}
     virtual ~mitemtext()
     {
         DELETEA(text);
@@ -293,7 +294,7 @@ struct mitemimagemanual : mitemmanual
     Texture *image;
     font *altfont;
 
-    mitemimagemanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, hoveraction, bgcolor, desc), filename(filename)
+    mitemimagemanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, hoveraction, bgcolor, desc), filename(filename)
     {
         image = filename ? g_TextureMgr.load(filename, 3) : NULL;
         altfont = altfontname ? getfont(altfontname) : NULL;
@@ -365,7 +366,7 @@ struct mitemimagemanual : mitemmanual
 
 struct mitemimage : mitemimagemanual
 {
-    mitemimage(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc = NULL) : mitemimagemanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
+    mitemimage(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemimagemanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
     virtual ~mitemimage()
     {
         DELETEA(filename);
@@ -383,7 +384,7 @@ struct mitemmaploadmanual : mitemmanual
     string mapstats;
     Texture *image;
 
-    mitemmaploadmanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, NULL,        NULL,    NULL), filename(filename)
+    mitemmaploadmanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, NULL,        NULL,    NULL), filename(filename)
     {
         image = NULL;
         copystring(maptitle, filename ? filename : "-n/a-");
@@ -483,10 +484,10 @@ struct mitemmaploadmanual : mitemmanual
 
 struct mitemmapload : mitemmaploadmanual
 {
-    mitemmapload(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc = NULL) : mitemmaploadmanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
-//  mitemimage  (gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc = NULL) : mitemimagemanual  (parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
-//  mitemmapload(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc = NULL) : mitemmaploadmanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
-//  mitemmanual (gmenu *parent, char *text, char *action, char *hoveraction, color *bgcolor, const char *desc) : mitem(parent, bgcolor), text(text), action(action), hoveraction(hoveraction), desc(desc) {}
+    mitemmapload(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmaploadmanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
+//  mitemimage  (gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemimagemanual  (parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
+//  mitemmapload(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmaploadmanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
+//  mitemmanual (gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc) : mitem(parent, bgcolor), text(text), action(action), hoveraction(hoveraction), desc(desc) {}
 
     virtual ~mitemmapload()
     {
@@ -506,7 +507,7 @@ struct mitemtextinput : mitemtext
     char *defaultvalueexp;
     bool modified, hideinput;
 
-    mitemtextinput(gmenu *parent, char *text, char *value, char *action, char *hoveraction, color *bgcolor, int maxchars, int maskinput) : mitemtext(parent, text, action, hoveraction, bgcolor), defaultvalueexp(value), modified(false), hideinput(false)
+    mitemtextinput(gmenu *parent, char *text, char *value, char *action, char *hoveraction, Vector4* bgcolor, int maxchars, int maskinput) : mitemtext(parent, text, action, hoveraction, bgcolor), defaultvalueexp(value), modified(false), hideinput(false)
     {
         copystring(input.buf, value);
         input.max = maxchars>0 ? maxchars : 15;
@@ -606,7 +607,7 @@ struct mitemslider : mitem
     string curval;
     static int sliderwidth;
 
-    mitemslider(gmenu *parent, char *text, int min_, int max_, int step, char *value, char *display, char *action, color *bgcolor) : mitem(parent, bgcolor, mitem::TYPE_SLIDER), min_(min_), max_(max_), step(step), value(min_), maxvaluewidth(0), text(text), valueexp(value), display(display), action(action)
+    mitemslider(gmenu *parent, char *text, int min_, int max_, int step, char *value, char *display, char *action, Vector4* bgcolor) : mitem(parent, bgcolor, mitem::TYPE_SLIDER), min_(min_), max_(max_), step(step), value(min_), maxvaluewidth(0), text(text), valueexp(value), display(display), action(action)
     {
         if(sliderwidth==0) sliderwidth = max(VIRTW/4, 15*text_width("w"));  // match slider width with width of text input fields
     }
@@ -713,7 +714,7 @@ struct mitemkeyinput : mitem
     static const char *unknown, *empty;
     bool capture;
 
-    mitemkeyinput(gmenu *parent, char *text, char *bindcmd, color *bgcolor) : mitem(parent, bgcolor, mitem::TYPE_KEYINPUT), text(text), bindcmd(bindcmd), keyname(NULL), capture(false) {};
+    mitemkeyinput(gmenu *parent, char *text, char *bindcmd, Vector4* bgcolor) : mitem(parent, bgcolor, mitem::TYPE_KEYINPUT), text(text), bindcmd(bindcmd), keyname(NULL), capture(false) {};
 
     ~mitemkeyinput()
     {
@@ -726,7 +727,7 @@ struct mitemkeyinput : mitem
     virtual void render(int x, int y, int w)
     {
         int tk = text_width(keyname ? keyname : " ");
-        static color capturec(0.4f, 0, 0);
+        static Vector4 capturec(0.4f, 0, 0);
         if(isselection()) blendbox(x+w-tk-FONTH, y-FONTH/6, x+w+FONTH, y+FONTH+FONTH/6, false, -1, capture ? &capturec : NULL);
         draw_text(text, x, y);
         draw_text(keyname, x+w-tk, y);
@@ -770,7 +771,7 @@ struct mitemcheckbox : mitem
     char *text, *valueexp, *action;
     bool checked;
 
-    mitemcheckbox(gmenu *parent, char *text, char *value, char *action, color *bgcolor) : mitem(parent, bgcolor, mitem::TYPE_CHECKBOX), text(text), valueexp(value), action(action), checked(false) {};
+    mitemcheckbox(gmenu *parent, char *text, char *value, char *action, Vector4* bgcolor) : mitem(parent, bgcolor, mitem::TYPE_CHECKBOX), text(text), valueexp(value), action(action), checked(false) {};
 
     ~mitemcheckbox()
     {
@@ -863,13 +864,13 @@ void delmenu(const char *name)
 
 COMMAND(delmenu, "s");
 
-void menumanual(void *menu, char *text, char *action, color *bgcolor, const char *desc)
+void menumanual(void *menu, char *text, char *action, Vector4* bgcolor, const char *desc)
 {
     gmenu &m = *(gmenu *)menu;
     m.items.add(new mitemmanual(&m, text, action, NULL, bgcolor, desc));
 }
 
-void menuimagemanual(void *menu, const char *filename, const char *altfontname, char *text, char *action, color *bgcolor, const char *desc)
+void menuimagemanual(void *menu, const char *filename, const char *altfontname, char *text, char *action, Vector4* bgcolor, const char *desc)
 {
     gmenu &m = *(gmenu *)menu;
     m.items.add(new mitemimagemanual(&m, filename, altfontname, text, action, NULL, bgcolor, desc));
@@ -1030,21 +1031,21 @@ void chmenumdl(char *menu, char *mdl, char *anim, int *rotspeed, int *scale)
     m.scale = clamp(*scale, 0, 100);
 }
 
-bool parsecolor(color *col, const char *r, const char *g, const char *b, const char *a)
+bool parsecolor(Vector4* col, const char *r, const char *g, const char *b, const char *a)
 {
     if(!r[0] || !col) return false;    // four possible parameter schemes:
     if(!g[0]) g = b = r;               // grey
     if(!b[0]) { a = g; g = b = r; }    // grey alpha
-    col->r = ((float) atoi(r)) / 100;  // red green blue
-    col->g = ((float) atoi(g)) / 100;  // red green blue alpha
-    col->b = ((float) atoi(b)) / 100;
-    col->alpha = a[0] ? ((float) atoi(a)) / 100 : 1.0;
+    col->x = ((float) atoi(r)) / 100;  // red green blue
+    col->y = ((float) atoi(g)) / 100;  // red green blue alpha
+    col->z = ((float) atoi(b)) / 100;
+    col->w = a[0] ? ((float) atoi(a)) / 100 : 1.0;
     return true;
 }
 
 void menuselectionbgcolor(char *r, char *g, char *b, char *a)
 {
-    if(!menuselbgcolor) menuselbgcolor = new color;
+    if(!menuselbgcolor) menuselbgcolor = new Vector4;
     if(!r[0]) { DELETEA(menuselbgcolor); return; }
     parsecolor(menuselbgcolor, r, g, b, a);
 }
@@ -1343,7 +1344,7 @@ void gmenu::render()
         offset = menusel - (menusel%pagesize),
         mdisp = min(items.length(), pagesize),
         cdisp = min(items.length()-offset, pagesize);
-    mitem::whitepulse.alpha = (sinf(lastmillis/200.0f)+1.0f)/2.0f;
+    mitem::whitepulse.w = (sinf(lastmillis/200.0f)+1.0f)/2.0f;
     int tw = text_width(t);
     if(tw>w) w = tw;
     if(header)
@@ -1423,7 +1424,7 @@ void gmenu::renderbg(int x1, int y1, int x2, int y2, bool border)
 {
     static Texture *tex = NULL;
     if(!tex) tex = g_TextureMgr.load("packages/textures/makke/menu.jpg");
-    static color transparent(1, 1, 1, 0.75f);
+    static Vector4 transparent(1, 1, 1, 0.75f);
     blendbox(x1, y1, x2, y2, border, tex->getId(), allowinput ? NULL : &transparent);
 }
 

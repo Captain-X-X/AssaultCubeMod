@@ -4236,17 +4236,17 @@ void initserver(bool dedicated, int argc, char **argv)
 {
     // const char *service = NULL;
 
-    for(int i = 1; i<argc; i++) {
-        if(!scl.checkarg(argv[i])) {
-            char *a = &argv[i][2];
-            if(!scl.checkarg(argv[i]) && argv[i][0]=='-') switch(argv[i][1]) {
-                case '-': break;
-                // case 'S': service = a; break;
-                default: break; /*printf("WARNING: unknown commandline option\n");*/ // less warnings - 2011feb05:ft: who disabled this - I think this should be on - more warnings == more clarity
-            }
-            else if (strncmp(argv[i], "assaultcube://", 13)) printf("WARNING: unknown commandline argument\n");
-        }
-    }
+    // for(int i = 1; i<argc; i++) {
+    //     if(!scl.checkarg(argv[i])) {
+    //         char *a = &argv[i][2];
+    //         if(!scl.checkarg(argv[i]) && argv[i][0]=='-') switch(argv[i][1]) {
+    //             case '-': break;
+    //             // case 'S': service = a; break;
+    //             default: break; /*printf("WARNING: unknown commandline option\n");*/ // less warnings - 2011feb05:ft: who disabled this - I think this should be on - more warnings == more clarity
+    //         }
+    //         else if (strncmp(argv[i], "assaultcube://", 13)) printf("WARNING: unknown commandline argument\n");
+    //     }
+    // }
 
     // if(service && !svcctrl)
     // {
@@ -4302,37 +4302,37 @@ void initserver(bool dedicated, int argc, char **argv)
         logline(ACLOG_VERBOSE,"maxclients: %d, kick threshold: %d, ban threshold: %d", scl.maxclients, scl.kickthreshold, scl.banthreshold);
         if(scl.master) logline(ACLOG_VERBOSE,"master server URL: \"%s\"", scl.master);
         if(scl.serverpassword[0]) logline(ACLOG_VERBOSE,"server password: \"%s\"", hiddenpwd(scl.serverpassword));
-#ifdef ACAC
-        logline(ACLOG_INFO, "anticheat: enabled");
-#else
-        logline(ACLOG_INFO, "anticheat: disabled");
-#endif
+// #ifdef ACAC
+//         logline(ACLOG_INFO, "anticheat: enabled");
+// #else
+//         logline(ACLOG_INFO, "anticheat: disabled");
+// #endif
     }
 
     resetserverifempty();
 
-    // if(isdedicated)       // do not return, this becomes main loop
-    // {
-    //     #ifdef WIN32
-    //     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
-    //     #endif
-    //     // kill -2 / Ctrl-C - see http://msdn.microsoft.com/en-us/library/xdkz3x12%28v=VS.100%29.aspx (or VS-2008?) for caveat (seems not to pertain to AC - 2011feb05:ft)
-    //     if (signal(SIGINT, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGINT!");
-    //     // kill -15 / probably process-manager on Win32 *shrug*
-    //     if (signal(SIGTERM, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGTERM!");
-    //     #ifndef WIN32
-    //     // kill -1
-    //     if (signal(SIGHUP, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGHUP!");
-    //     // kill -9 is uncatchable - http://en.wikipedia.org/wiki/SIGKILL
-    //     //if (signal(SIGKILL, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGKILL!");
-    //     #endif
-    //     logline(ACLOG_INFO, "dedicated server started, waiting for clients...");
-    //     logline(ACLOG_INFO, "Ctrl-C to exit"); // this will now actually call the atexit-hooks below - thanks to SIGINT hooked above - noticed and signal-code-docs found by SKB:2011feb05:ft:
-    //     atexit(enet_deinitialize);
-    //     atexit(cleanupserver);
-    //     enet_time_set(0);
-    //     for(;;) serverslice(5);
-    // }
+    if(isdedicated)       // do not return, this becomes main loop
+    {
+        #ifdef WIN32
+        SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+        #endif
+        // kill -2 / Ctrl-C - see http://msdn.microsoft.com/en-us/library/xdkz3x12%28v=VS.100%29.aspx (or VS-2008?) for caveat (seems not to pertain to AC - 2011feb05:ft)
+        if (signal(SIGINT, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGINT!");
+        // kill -15 / probably process-manager on Win32 *shrug*
+        if (signal(SIGTERM, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGTERM!");
+        #ifndef WIN32
+        // kill -1
+        if (signal(SIGHUP, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGHUP!");
+        // kill -9 is uncatchable - http://en.wikipedia.org/wiki/SIGKILL
+        //if (signal(SIGKILL, quitproc) == SIG_ERR) logline(ACLOG_INFO, "Cannot handle SIGKILL!");
+        #endif
+        logline(ACLOG_INFO, "dedicated server started, waiting for clients...");
+        logline(ACLOG_INFO, "Ctrl-C to exit"); // this will now actually call the atexit-hooks below - thanks to SIGINT hooked above - noticed and signal-code-docs found by SKB:2011feb05:ft:
+        atexit(enet_deinitialize);
+        atexit(cleanupserver);
+        enet_time_set(0);
+        for(;;) serverslice(5);
+    }
 
 }
 

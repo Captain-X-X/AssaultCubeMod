@@ -38,10 +38,10 @@ public:
     virtual ~ModelPart();
     void cleanup();
 
-    bool link(ModelPart* pLink, const char* tag, vec3_t* pos = NULL);
+    bool link(ModelPart* pLink, const char* tag, Vector3* pos = NULL);
     bool gentag(const char *name, int *verts, int numverts, Mesh* m = NULL);
     bool addemitter(const char *tag, int type, int arg1 = 0, int arg2 = 0);
-    void scaleverts(const float scale, const vec3_t& translate);
+    void scaleverts(const float scale, const Vector3& translate);
     void genstrips();
     virtual void getdefaultanim(animstate &as, int anim, int varseed);
     void gentagmatrix(anpos &cur, anpos *prev, float ai_t, int i, GLfloat *matrix);
@@ -60,7 +60,7 @@ public:
 
     void genshadows(float height, float rad);
     bool loadshadows(const char *filename);
-    void rendershadow(int anim, int varseed, float speed, int basetime, const vec3_t &o, float yaw);
+    void rendershadow(int anim, int varseed, float speed, int basetime, const Vector3 &o, float yaw);
     char *shadowfile();
     float calcradius();
     void calcneighbors();
@@ -88,7 +88,7 @@ protected:
 public:
     bool cullface, vertexlight, alphablend;  //ALX Alpha channel models
     float alphatest, translucency, scale, radius, shadowdist;
-    vec3_t translate;
+    Vector3 translate;
     int cachelimit, batch;
     
     static bool enablealphablend, enablealphatest, enabledepthmask, enableoffset;
@@ -149,5 +149,50 @@ public:
 
     void addModel(const Model& mdl);
 };
+
+/*
+* ==========
+*
+* ==========
+*/
+extern int animationinterpolationtime;
+
+extern Model* loadingmodel;
+extern int dynshadowsize;
+extern int aadynshadow;
+extern int saveshadows;
+extern int dynshadowquad;
+extern int shadowyaw;
+extern Vector3 shadowdir;
+extern Vector3 shadowpos;
+extern int dbgstenc;
+extern int dbgvlight;
+extern int mdldlist;
+extern Vector3 modelpos;
+extern float modelyaw;
+extern float modelpitch;
+extern int animationinterpolationtime;
+
+void mdlcullface(int *cullface);
+void mdlvertexlight(int *vertexlight);
+void mdltranslucent(int *translucency);
+void mdlalphatest(int *alphatest);
+void mdlalphablend(int *alphablend); //ALX Alpha channel models
+void mdlscale(int *percent);
+void mdltrans(float *x, float *y, float *z);
+void mdlshadowdist(int *dist);
+void mdlcachelimit(int *limit);
+
+extern vector<mapmodelinfo> mapmodels;
+
+void mapmodel(int *rad, int *h, int *zoff, char *snap, char *name);
+void mapmodelreset();
+mapmodelinfo &getmminfo(int i);
+
+extern hashtable<const char*, Model*> mdllookup;
+extern Model* nomodel ;
+Model* loadmodel(const char *name, int i = -1, bool trydl = false);
+void cleanupmodels();
+int findanim(const char *name);
 
 #endif

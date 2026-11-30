@@ -11,15 +11,16 @@
 #include "engine/renderer/api/gl/VertexArray.h"
 #include "engine/renderer/api/gl/IndexBuffer.h"
 #include "engine/renderer/api/gl/Shader.h"
+#include "engine/renderer/api/gl/Texture.h"
 #include "engine/renderer/render2D/Renderer2D.h"
 
-#include "engine/renderer/shadow.h"
+#include "engine/renderer/render3D/ShadowRender.h"
+#include "engine/renderer/render3D/ModelRender.h"
+
 #include "engine/renderer/render_text.h"
-#include "renderer/render3D/ModelRender.h"
 #include "engine/renderer/render_hud.h"
 #include "engine/renderer/render_particles.h"
 #include "engine/renderer/rendergl.h"
-#include "engine/renderer/texture.h"
 #include "engine/renderer/world_ocull.h"
 
 //
@@ -28,6 +29,7 @@
 #include "engine/docs.h"
 #include "engine/menus.h"
 #include "engine/scoreboard.h"
+#include "engine/hudgun.h"
 
 VARP(compatibilitymode, 0, 1, 1); // FIXME : find a better place to put this ?
 
@@ -42,7 +44,11 @@ int main(int argc, char **argv)
     restoredinits = true;
     i18nmanager i18n("AC", path("packages/locale", true));
 
+#if defined(NATIVE_SERVER)
+    bool dedicated = true;
+#else 
     bool dedicated = false;
+#endif
     const char* initmap = rndmapname();
     initing = NOT_INITING;
 

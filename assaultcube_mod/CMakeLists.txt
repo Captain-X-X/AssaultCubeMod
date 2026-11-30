@@ -77,3 +77,36 @@ target_link_libraries(native_client PRIVATE
     X11
     z
 )
+
+### server build (this is a very early build of the server, updates to come soooonnnnn)
+#add_executable(native_server ${SOURCES})
+#target_compile_definitions(native_server PRIVATE SERVER_BUILD)
+#
+## precomp headers
+#target_precompile_headers(native_server PRIVATE
+#    "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_SOURCE_DIR}/src/engine/pch.h>"
+#)
+#
+## include directories
+#target_include_directories(native_server PRIVATE
+#    src
+#    src/engine
+#    ${SDL_INCLUDE_DIR}
+#    ${OPENAL_INCLUDE_DIR}
+#    #${CURL_INCLUDE_DIRS}
+#    ${VORBIS_INCLUDE_DIRS}
+#    ${CMAKE_SOURCE_DIR}/include
+#    ${ENET_INCLUDE_DIRS}
+#)
+#
+## set libs
+#target_link_libraries(native_server PRIVATE
+#    OpenGL::GL
+#    ${SDL_LIBRARY}
+#    OpenAL::OpenAL
+#    #CURL::libcurl
+#    ${VORBIS_LIBRARIES}
+#    enet
+#    X11
+#    z
+#)

@@ -21,5 +21,6 @@ struct weaponmove
 
     void calcmove(vec aimdir, int lastaction, playerent *p);
 };
+void preload_hudguns();
 
 #endif

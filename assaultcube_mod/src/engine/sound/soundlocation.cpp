@@ -68,7 +68,7 @@ location::~location()
 
 void location::attachworldobjreference(const worldobjreference &r)
 {
-    ASSERT(!stale && src && src->valid);
+    // ASSERT(!stale && src && src->valid);
     if(stale) return;
     if(ref)
     {
@@ -98,7 +98,7 @@ void location::onsourcereassign(source *s)
 
 void location::updatepos()
 {
-    ASSERT(!stale && ref);
+    // ASSERT(!stale && ref);
     if(stale) return;
 
     const vec &pos = ref->currentposition();
@@ -176,7 +176,7 @@ void location::update()
         case AL_PAUSED:
         case AL_INITIAL:
             stale = true;   
-            DEBUG("location is stale");
+            // DEBUG("location is stale");
             break;
     }
 }
@@ -204,14 +204,14 @@ bool location::setvolume(float v)
 
 void location::offset(float secs)
 {
-    ASSERT(!stale);
+    // ASSERT(!stale);
     if(stale) return;
     src->secoffset(secs);
 }
 
 float location::offset()
 {
-    ASSERT(!stale);
+    // ASSERT(!stale);
     if(stale) return 0.0f;
     return src->secoffset();
 }

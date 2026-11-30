@@ -6,6 +6,9 @@
 #include "render_cubes.h"
 // #include "render_model.h"
 #include "render3D/ModelRender.h"
+#include "render3D/ShadowRender.h"
+#include "Skybox.h"
+
 #include "render_particles.h"
 #include "render_text.h"
 #include "water.h"
@@ -13,7 +16,6 @@
 #include "world.h"
 #include "world_ocull.h"
 #include "world_light.h"
-#include "shadow.h"
 #include "client/client.h"
 #include "client/clientgame.h"
 #include "bot/bot.h"
@@ -21,6 +23,31 @@
 #include "entities.h"
 #include "editing.h"
 #include "menus.h"
+
+extern int dynshadowsize;
+extern int aadynshadow;
+extern int saveshadows;
+extern int dynshadowquad;
+extern int shadowyaw;
+extern Vector3 shadowdir, shadowpos;
+extern int dbgstenc;
+extern int dbgvlight;
+extern int mdldlist;
+extern Vector3 modelpos;
+extern float modelyaw, modelpitch;
+extern int dynshadow;
+extern int dynshadowdecay;
+extern int animationinterpolationtime;
+extern int numbatches;
+extern Model* loadingmodel;
+
+#include "types/tristrip.h"
+#include "types/ModelCache.h"
+#include "render3D/Model.h"
+#include "render3D/ModelMD2.h"
+#include "render3D/ModelMD3.h"
+#include "shadow.h"
+#define checkmdl if(!loadingmodel) { conoutf("not loading a model"); return; }
 
 extern int mapdims[8];
 
@@ -35,13 +62,6 @@ bool hasext(const char *exts, const char *ext)
     }
     return false;
 }
-
-// void glext(char *ext)
-// {
-//     const char *exts = (const char *)glGetString(GL_EXTENSIONS);
-//     intret(hasext(exts, ext) ? 1 : 0);
-// }
-// COMMAND(glext, "s");
 
 VAR(ati_mda_bug, 0, 0, 1);
 
@@ -143,14 +163,12 @@ void enablepolygonoffset(GLenum type)
 
 void disablepolygonoffset(GLenum type, bool restore)
 {
-    if(!depthoffset)
-    {
+    if(!depthoffset) {
         glDisable(type);
         return;
     }
 
-    if(restore)
-    {
+    if(restore) {
         glMatrixMode(GL_PROJECTION);
         glLoadMatrixf(reflecting ? clipmatrix.v : projmatrix.v);
         glMatrixMode(GL_MODELVIEW);
@@ -171,10 +189,12 @@ void line(int x1, int y1, float z1, int x2, int y2, float z2)
     xtraverts += 4;
 }
 
-void line(int x1, int y1, int x2, int y2, color *c)
+void line(int x1, int y1, int x2, int y2, Vector4* c)
 {
     glDisable(GL_BLEND);
-    if(c) glColor4f(c->r, c->g, c->b, c->alpha);
+    if(c) {
+        glColor4f(c->x, c->y, c->z, c->w);
+    }
     glBegin(GL_LINES);
     glVertex2f((float)x1, (float)y1);
     glVertex2f((float)x2, (float)y2);
@@ -203,7 +223,9 @@ void box(block &b, float z1, float z2, float z3, float z4)
 
 void quad(GLuint tex, float x, float y, float s, float tx, float ty, float tsx, float tsy)
 {
-    if(!tsy) tsy = tsx;
+    if (!tsy) {
+        tsy = tsx;
+    }
     glBindTexture(GL_TEXTURE_2D, tex);
     glBegin(GL_TRIANGLE_STRIP);
     glTexCoord2f(tx,     ty);     glVertex2f(x,   y);
@@ -216,7 +238,9 @@ void quad(GLuint tex, float x, float y, float s, float tx, float ty, float tsx, 
 
 void quad(GLuint tex, const vec3_t& c1, const vec3_t& c2, float tx, float ty, float tsx, float tsy)
 {
-    if(!tsy) tsy = tsx;
+    if(!tsy) {
+        tsy = tsx;
+    }
     glBindTexture(GL_TEXTURE_2D, tex);
     glBegin(GL_TRIANGLE_STRIP);
     glTexCoord2f(tx,     ty);     glVertex3f(c1.x, c1.y, c1.z);
@@ -233,8 +257,7 @@ void circle(GLuint tex, float x, float y, float r, float tx, float ty, float tr,
     glBegin(GL_TRIANGLE_FAN);
     glTexCoord2f(tx, ty);
     glVertex2f(x, y);
-    loopi(subdiv+1)
-    {
+    for (int i = 0; i < subdiv + 1; i++) {
         float c = cosf(2*M_PI*i/float(subdiv)), s = sinf(2*M_PI*i/float(subdiv));
         glTexCoord2f(tx + tr*c, ty + tr*s);
         glVertex2f(x + r*c, y + r*s);
@@ -255,45 +278,37 @@ void dot(int x, int y, float z)
     xtraverts += 4;
 }
 
-void blendbox(int x1, int y1, int x2, int y2, bool border, int tex, color *c)
+void blendbox(int x1, int y1, int x2, int y2, bool border, int tex, Vector4* c)
 {
     glDepthMask(GL_FALSE);
-    if(tex>=0)
-    {
+    if(tex>=0) {
         glBindTexture(GL_TEXTURE_2D, tex);
-        if(c)
-        {
+        if(c) {
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glColor4f(c->r, c->g, c->b, c->alpha);
+            glColor4f(c->x, c->y, c->z, c->w);
         }
-        else
-        {
+        else {
             glDisable(GL_BLEND);
             glColor3f(1, 1, 1);
         }
-
         int texw = 512;
         int texh = texw;
         int cols = (int)((x2-x1)/texw+1);
         int rows = (int)((y2-y1)/texh+1);
         xtraverts += cols*rows*4;
 
-        loopj(rows)
-        {
+        for (int j = 0; j < rows; j++) {
             float ytexcut = 0.0f;
             float yboxcut = 0.0f;
-            if((j+1)*texh>y2-y1) // cut last row to match the box height
-            {
+            if((j + 1) * texh>y2 - y1) { // cut last row to match the box height
                 yboxcut = (float)(((j+1)*texh)-(y2-y1));
                 ytexcut = (float)(((j+1)*texh)-(y2-y1))/texh;
             }
 
-            loopi(cols)
-            {
+            for (int i = 0; i < cols; i++) {
                 float xtexcut = 0.0f;
                 float xboxcut = 0.0f;
-                if((i+1)*texw>x2-x1)
-                {
+                if((i+1)*texw>x2-x1) {
                     xboxcut = (float)(((i+1)*texw)-(x2-x1));
                     xtexcut = (float)(((i+1)*texw)-(x2-x1))/texw;
                 }
@@ -307,19 +322,18 @@ void blendbox(int x1, int y1, int x2, int y2, bool border, int tex, color *c)
             }
         }
 
-        if(!c) glEnable(GL_BLEND);
+        if (!c) {
+            glEnable(GL_BLEND);
+        }
     }
-    else
-    {
+    else {
         glDisable(GL_TEXTURE_2D);
 
-        if(c)
-        {
+        if(c) {
             glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-            glColor4f(c->r, c->g, c->b, c->alpha);
+            glColor4f(c->x, c->y, c->z, c->w);
         }
-        else
-        {
+        else {
             glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
             glColor3f(0.5f, 0.5f, 0.5f);
         }
@@ -333,8 +347,7 @@ void blendbox(int x1, int y1, int x2, int y2, bool border, int tex, color *c)
         xtraverts += 4;
     }
 
-    if(border)
-    {
+    if(border) {
         glDisable(GL_BLEND);
         if(tex>=0) glDisable(GL_TEXTURE_2D);
         glColor3f(0.6f, 0.6f, 0.6f);
@@ -347,7 +360,9 @@ void blendbox(int x1, int y1, int x2, int y2, bool border, int tex, color *c)
         glEnable(GL_BLEND);
     }
 
-    if(tex<0 || border) glEnable(GL_TEXTURE_2D);
+    if (tex<0 || border) {
+        glEnable(GL_TEXTURE_2D);
+    }
     glDepthMask(GL_TRUE);
 }
 
@@ -376,7 +391,7 @@ void renderaboveheadicon(playerent *p)
 
 void rendercursor(int x, int y, int w)
 {
-    color c(1, 1, 1, (sinf(lastmillis/200.0f)+1.0f)/2.0f);
+    Vector4 c(1.0f, 1.0f, 1.0f, (sinf(lastmillis/200.0f)+1.0f)/2.0f);
     blendbox(x, y, x+w, y+FONTH, true, -1, &c);
 }
 
@@ -450,12 +465,9 @@ void resetcamera()
 
 void recomputecamera()
 {
-    if((player1->state==CS_SPECTATE || player1->state==CS_DEAD) && !editmode)
-    {
-        switch(player1->spectatemode)
-        {
-            case SM_DEATHCAM:
-            {
+    if((player1->state==CS_SPECTATE || player1->state==CS_DEAD) && !editmode) {
+        switch(player1->spectatemode) {
+            case SM_DEATHCAM: {
                 static physent deathcam;
                 if(camera1==&deathcam) return;
                 deathcam = *(physent *)player1;
@@ -467,12 +479,12 @@ void recomputecamera()
                 loopi(10) moveplayer(camera1, 10, true, 50);
                 break;
             }
-            case SM_FLY:
+            case SM_FLY: {
                 resetcamera();
                 camera1->eyeheight = 1.0f;
                 break;
-            case SM_OVERVIEW:
-            {
+            }
+            case SM_OVERVIEW: {
                 // TODO : fix water rendering
                 camera1->o.x = mapdims[0] + mapdims[4]/2;
                 camera1->o.y = mapdims[1] + mapdims[5]/2;
@@ -483,22 +495,25 @@ void recomputecamera()
                 disableraytable();
                 break;
             }
-            case SM_FOLLOW1ST:
-            {
+            case SM_FOLLOW1ST: {
                 playerent *f = updatefollowplayer();
-                if(!f) { togglespect(); return; }
+                if (!f) {
+                    togglespect();
+                    return;
+                }
                 camera1 = f;
                 break;
             }
             case SM_FOLLOW3RD:
-            case SM_FOLLOW3RD_TRANSPARENT:
-            {
+            case SM_FOLLOW3RD_TRANSPARENT: {
                 playerent *p = updatefollowplayer();
-                if(!p) { togglespect(); return; }
+                if(!p) {
+                    togglespect();
+                    return;
+                }
                 static physent followcam;
                 static playerent *lastplayer;
-                if(lastplayer != p || &followcam != camera1)
-                {
+                if(lastplayer != p || &followcam != camera1) {
                     followcam = *(physent *)p;
                     followcam.type = ENT_CAMERA;
                     followcam.reset();
@@ -510,26 +525,28 @@ void recomputecamera()
                 followcam.o = p->o;
 
                 // move camera into the desired direction using physics to avoid getting stuck in map geometry
-                if(player1->spectatemode == SM_FOLLOW3RD)
-                {
+                if(player1->spectatemode == SM_FOLLOW3RD) {
                     followcam.vel.x = -(float)(cosf(RAD*(p->yaw-90)))*p->radius;
                     followcam.vel.y = -(float)(sinf(RAD*(p->yaw-90)))*p->radius;
                     followcam.vel.z = p->eyeheight;
                 }
-                else followcam.vel.z = p->eyeheight/6.0f;
-                loopi(5) moveplayer(&followcam, 20, true, 5);
+                else {
+                    followcam.vel.z = p->eyeheight/6.0f;
+                }
+                for (int i = 0; i < 5; i++) {
+                    moveplayer(&followcam, 20, true, 5);
+                }
                 followcam.vel.x = followcam.vel.y = followcam.vel.z = 0.0f;
                 followcam.yaw = p->yaw;
                 break;
             }
-
-            default:
+            default: {
                 resetcamera();
                 break;
+            }
         }
     }
-    else
-    {
+    else {
         resetcamera();
     }
 }
@@ -555,7 +572,9 @@ void genclipmatrix(float a, float b, float c, float d)
 {
     // transform the clip plane into camera space
     float clip[4];
-    loopi(4) clip[i] = a*invmvmatrix[i*4 + 0] + b*invmvmatrix[i*4 + 1] + c*invmvmatrix[i*4 + 2] + d*invmvmatrix[i*4 + 3];
+    for (int i = 0; i < 4; i++) {
+        clip[i] = a*invmvmatrix[i*4 + 0] + b*invmvmatrix[i*4 + 1] + c*invmvmatrix[i*4 + 2] + d*invmvmatrix[i*4 + 3];
+    }
 
     float x = ((clip[0]<0 ? -1 : (clip[0]>0 ? 1 : 0)) + projmatrix[8]) / projmatrix[0],
           y = ((clip[1]<0 ? -1 : (clip[1]>0 ? 1 : 0)) + projmatrix[9]) / projmatrix[5],
@@ -584,22 +603,20 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
     refracting = refract;
 
     int size = 1<<reflectsize, sizelimit = min(hwtexsize, min(w, h));
-    while(size > sizelimit) size /= 2;
-    if(size!=reflectlastsize)
-    {
+    while(size > sizelimit) {
+        size /= 2;
+    }
+    if(size!=reflectlastsize) {
         if(reflecttex) glDeleteTextures(1, &reflecttex);
         if(refracttex) glDeleteTextures(1, &refracttex);
         reflecttex = refracttex = 0;
     }
-    if(!reflecttex || (waterrefract && !refracttex))
-    {
-        if(!reflecttex)
-        {
+    if(!reflecttex || (waterrefract && !refracttex)) {
+        if(!reflecttex) {
             glGenTextures(1, &reflecttex);
             createtexture(reflecttex, size, size, NULL, 3, false, false, GL_RGB);
         }
-        if(!refracttex)
-        {
+        if(!refracttex) {
             glGenTextures(1, &refracttex);
             createtexture(refracttex, size, size, NULL, 3, false, false, GL_RGB);
         }
@@ -609,8 +626,7 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
     extern float wsx1, wsx2, wsy1, wsy2;
     int sx = 0, sy = 0, sw = size, sh = size;
     bool scissor = reflectscissor && (wsx1 > -1 || wsy1 > -1 || wsx1 < 1 || wsy1 < 1);
-    if(scissor)
-    {
+    if(scissor) {
         sx = int(floor((wsx1+1)*0.5f*size));
         sy = int(floor((wsy1+1)*0.5f*size));
         sw = int(ceil((wsx2+1)*0.5f*size)) - sx;
@@ -633,8 +649,7 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
     glEnable(GL_TEXTURE_2D);
 
     glPushMatrix();
-    if(!refract)
-    {
+    if(!refract) {
         glTranslatef(0, 0, 2*hf);
         glScalef(1, 1, -1);
     }
@@ -652,12 +667,16 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
     glRotatef(camera1->pitch, -1, 0, 0);
     glRotatef(camera1->yaw,   0, 1, 0);
     glRotatef(90, 1, 0, 0);
-    if(!refract) glScalef(1, 1, -1);
+    if (!refract) {
+        glScalef(1, 1, -1);
+    }
     glColor3f(1, 1, 1);
     glDisable(GL_FOG);
     glDepthFunc(GL_GREATER);
-    if(!refracting) skyfloor = max(skyfloor, hf);
-    draw_envbox(fog*4/3);
+    if (!refracting) {
+        skyfloor = max(skyfloor, hf);
+    }
+    g_Skybox.draw(fog*4/3);
     glDepthFunc(GL_LESS);
     glEnable(GL_FOG);
     glPopMatrix();
@@ -673,11 +692,12 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
 
     render_particles(-1);
 
-    if(refract) glLoadIdentity();
+    if(refract) {
+        glLoadIdentity();
+    }
     glMatrixMode(GL_PROJECTION);
     extern int mtwater;
-    if(refract && (!mtwater || maxtmus<2))
-    {
+    if(refract && (!mtwater || maxtmus<2)) {
         glLoadIdentity();
         glOrtho(0, 1, 0, 1, -1, 1);
         glDisable(GL_TEXTURE_2D);
@@ -699,10 +719,14 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
     glMatrixMode(GL_MODELVIEW);
     glPopMatrix();
 
-    if(!refract) glCullFace(GL_FRONT);
+    if(!refract) {
+        glCullFace(GL_FRONT);
+    }
     glViewport(0, 0, w, h);
 
-    if(scissor) glDisable(GL_SCISSOR_TEST);
+    if(scissor) {
+        glDisable(GL_SCISSOR_TEST);
+    }
 
     glBindTexture(GL_TEXTURE_2D, refract ? refracttex : reflecttex);
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, sx, sy, sx, sy, sw, sh);
@@ -723,8 +747,7 @@ void renderzones(float z)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDisable(GL_TEXTURE_2D);
-    loopv(zones)
-    {
+    for (int i = 0; i < zones.length(); i++) {
         glColor4f(((zones[i].color>>16)&0xFF)/255.0f, ((zones[i].color>>8)&0xFF)/255.0f, (zones[i].color&0xFF)/255.0f, 0.3f);
         glBegin(GL_QUADS);
         glVertex3f(zones[i].x1, zones[i].y1, z);
@@ -746,16 +769,20 @@ COMMAND(clearminimap, "");
 VARFP(minimapres, 7, 9, 10, clearminimap());
 void drawminimap(int w, int h)
 {
-    if(!minimapdirty) return;
+    if (!minimapdirty) {
+        return;
+    }
+
     int size = 1<<minimapres, sizelimit = min(hwtexsize, min(w, h));
-    while(size > sizelimit) size /= 2;
-    if(size!=minimaplastsize && minimaptex)
-    {
+    while (size > sizelimit) {
+        size /= 2;
+    }
+    if (size!=minimaplastsize && minimaptex) {
         glDeleteTextures(1, &minimaptex);
         minimaptex = 0;
     }
-    if(!minimaptex)
-    {
+
+    if (!minimaptex) {
         glGenTextures(1, &minimaptex);
         createtexture(minimaptex, size, size, NULL, 3, false, false, GL_RGB);
         minimaplastsize = size;
@@ -772,7 +799,9 @@ void drawminimap(int w, int h)
     //float gdim = max(mapdims[4], mapdims[5])+2.0f; //make 1 cube smaller to give it a black edge
     float gdim = max(mapdims[4], mapdims[5]); //no border
 
-    if(!gdim) gdim = ssize/2.0f;
+    if (!gdim) {
+        gdim = ssize/2.0f;
+    }
     camera1->o.z = mapdims[7] + 1;
     camera1->pitch = -90;
     camera1->yaw = 0;
@@ -870,15 +899,15 @@ VARP(specthudgun, 0, 1, 1);
 void setperspective(float fovy, float aspect, float nearplane, float farplane)
 {
     GLdouble ydist = nearplane * tan(fovy/2*RAD), xdist = ydist * aspect;
-    if(player1->isspectating() && player1->spectatemode == SM_OVERVIEW)
-    {
+    if (player1->isspectating() && player1->spectatemode == SM_OVERVIEW) {
         int gdim = max(mapdims[4], mapdims[5]);
-        if(!gdim) gdim = ssize/2;
+        if(!gdim) {
+            gdim = ssize/2;
+        }
         int orthd = 2 + gdim/2;
         glOrtho(-orthd, orthd, -orthd, orthd, 0, (mapdims[7]-mapdims[6])+2); // depth of map +2 covered
     }
-    else
-    {
+    else {
         glFrustum(-xdist, xdist, -ydist, ydist, nearplane, farplane);
     }
 }
@@ -887,12 +916,13 @@ void sethudgunperspective(bool on)
 {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    if(on)
-    {
+    if(on) {
         glScalef(1, 1, 0.5f); // fix hudugns colliding with map geometry
         setperspective(75.0f, aspect, 0.3f, farplane); // y fov fixed at 75 degrees
     }
-    else setperspective(fovy, aspect, 0.15f, farplane);
+    else {
+        setperspective(fovy, aspect, 0.15f, farplane);
+    }
     glMatrixMode(GL_MODELVIEW);
 }
 
@@ -900,19 +930,19 @@ void drawhudgun(int w, int h, float aspect, int farplane)
 {
     sethudgunperspective(true);
 
-    if(hudgun && (specthudgun || !player1->isspectating()) && camera1->type==ENT_PLAYER)
-    {
+    if(hudgun && (specthudgun || !player1->isspectating()) && camera1->type==ENT_PLAYER) {
         playerent *p = (playerent *)camera1;
         if(p->state==CS_ALIVE) p->weaponsel->renderhudmodel();
     }
     rendermenumdl();
-
     sethudgunperspective(false);
 }
 
 bool outsidemap(physent *pl)
 {
-    if(pl->o.x < 0 || pl->o.x >= ssize || pl->o.y <0 || pl->o.y > ssize) return true;
+    if (pl->o.x < 0 || pl->o.x >= ssize || pl->o.y <0 || pl->o.y > ssize) {
+        return true;
+    }
     sqr *s = S((int)pl->o.x, (int)pl->o.y);
     return SOLID(s)
         || pl->o.z < s->floor - (s->type==FHF ? s->vdelta/4 : 0)
@@ -981,8 +1011,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
 
-    if(underwater)
-    {
+    if(underwater) {
         fovy += sinf(lastmillis/1000.0f)*2.0f;
         aspect += sinf(lastmillis/1000.0f+PI)*0.1f;
         glFogfv(GL_FOG_COLOR, wfogc);
@@ -997,11 +1026,9 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     transplayer();
     readmatrices();
 
-    if(!underwater && waterreflect)
-    {
+    if (!underwater && waterreflect) {
         extern int wx1;
-        if(wx1>=0)
-        {
+        if (wx1 >= 0) {
             if(reflectscissor) calcwaterscissor();
             drawreflection(hf, w, h, changelod, false);
             if(waterrefract) drawreflection(hf, w, h, changelod, true);
@@ -1029,7 +1056,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     glColor3f(1, 1, 1);
     glDisable(GL_FOG);
     glDepthFunc(GL_GREATER);
-    draw_envbox(fog*4/3);
+    g_Skybox.draw(fog*4/3);
     glDepthFunc(GL_LESS);
     fixresizedscreen();
     glEnable(GL_FOG);
@@ -1040,14 +1067,15 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
 
     renderstrips();
 
-
     xtraverts = 0;
 
     startmodelbatches();
     rendermapmodels();
     endmodelbatches();
 
-    if(stencilshadow && hasstencil && stencilbits >= 8) drawstencilshadows();
+    if (stencilshadow && hasstencil && stencilbits >= 8) {
+        drawstencilshadows();
+    }
 
     startmodelbatches();
     renderentities();
@@ -1082,8 +1110,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     glDisable(GL_FOG);
     glDisable(GL_TEXTURE_2D);
 
-    if(editmode)
-    {
+    if(editmode) {
         if(cursordepth==1.0f) worldpos = camera1->o;
         enablepolygonoffset(GL_POLYGON_OFFSET_LINE);
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -1103,3 +1130,291 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     undodynlights();
 }
 
+/*
+* ==========
+* render pass
+* ==========
+*/
+// const int dbgmbatch = 0;
+VARP(popdeadplayers, 0, 0, 1);
+
+void loadskin(const char *dir, const char *altdir, Texture *&skin) // model skin sharing
+{
+    #define ifnoload if((skin = g_TextureMgr.load(path))==notexture)
+    defformatstring(path)("bin_unix/data/packages/models/%s/skin.jpg", dir);
+    ifnoload
+    {
+        strcpy(path+strlen(path)-3, "png");
+        ifnoload
+        {
+            formatstring(path)("bin_unix/data/packages/models/%s/skin.jpg", altdir);
+            ifnoload
+            {
+                strcpy(path+strlen(path)-3, "png");
+                ifnoload return;
+            }
+        }
+    }
+}
+
+void preload_playermodels()
+{
+    Model* playermdl = loadmodel("playermodels");
+    if(dynshadow && playermdl) {
+        playermdl->genshadows(8.0f, 4.0f);
+    }
+    for (int i = 0; i < NUMGUNS; i++) {
+        if (i==GUN_CPISTOL) {
+            continue; //RR 18/12/12 - Remove when cpistol is added.
+        }
+        defformatstring(widn)("modmdlvwep%d", i);
+        defformatstring(vwep)("weapons/%s/world", identexists(widn)?getalias(widn):guns[i].modelname);
+        Model* vwepmdl = loadmodel(vwep);
+        if(dynshadow && vwepmdl) {
+            vwepmdl->genshadows(8.0f, 4.0f);
+        }
+    }
+}
+
+void preload_entmodels()
+{
+    string buf;
+
+    extern const char *entmdlnames[];
+    loopi(I_AKIMBO-I_CLIPS+1)
+    {
+        strcpy(buf, "pickups/");
+
+        defformatstring(widn)("modmdlpickup%d", i-3);
+
+        if (identexists(widn))
+        strcat(buf, getalias(widn));
+        else
+        strcat(buf, entmdlnames[i]);
+
+        Model* mdl = loadmodel(buf);
+
+        if(dynshadow && mdl) mdl->genshadows(8.0f, 2.0f);
+    }
+    static const char *bouncemdlnames[] = { "misc/gib01", "misc/gib02", "misc/gib03", "weapons/grenade/static" };
+    loopi(sizeof(bouncemdlnames)/sizeof(bouncemdlnames[0]))
+    {
+        Model* mdl = NULL;
+        defformatstring(widn)("modmdlbounce%d", i);
+
+        if (identexists(widn))
+        mdl = loadmodel(getalias(widn));
+        else
+        mdl = loadmodel(bouncemdlnames[i]);
+
+        if(dynshadow && mdl) mdl->genshadows(8.0f, 2.0f);
+    }
+}
+
+void preload_mapmodels(bool trydl)
+{
+    loopv(ents) {
+        entity &e = ents[i];
+        if(e.type!=MAPMODEL || !mapmodels.inrange(e.attr2)) continue;
+        loadmodel(NULL, e.attr2, trydl);
+        if(e.attr4) {
+            g_TextureMgr.getDelayedLoadTexture(e.attr4);
+        }
+    }
+}
+
+inline void renderhboxpart(playerent *d, vec top, vec bottom, vec up)
+{
+    if(d->state==CS_ALIVE && d->head.x >= 0)
+    {
+        glBegin(GL_LINE_LOOP);
+        loopi(8)
+        {
+            vec pos(camright);
+            pos.rotate(2*M_PI*i/8.0f, camdir).mul(HEADSIZE).add(d->head);
+            glVertex3fv(pos.v);
+        }
+        glEnd();
+
+        glBegin(GL_LINES);
+        glVertex3fv(bottom.v);
+        glVertex3fv(d->head.v);
+        glEnd();
+    }
+
+    vec spoke;
+    spoke.orthogonal(up);
+    spoke.normalize().mul(d->radius);
+
+    glBegin(GL_LINE_LOOP);
+    loopi(8)
+    {
+        vec pos(spoke);
+        pos.rotate(2*M_PI*i/8.0f, up).add(top);
+        glVertex3fv(pos.v);
+    }
+    glEnd();
+    glBegin(GL_LINE_LOOP);
+    loopi(8)
+    {
+        vec pos(spoke);
+        pos.rotate(2*M_PI*i/8.0f, up).add(bottom);
+        glVertex3fv(pos.v);
+    }
+    glEnd();
+    glBegin(GL_LINES);
+    loopi(8)
+    {
+        vec pos(spoke);
+        pos.rotate(2*M_PI*i/8.0f, up).add(bottom);
+        glVertex3fv(pos.v);
+        pos.sub(bottom).add(top);
+        glVertex3fv(pos.v);
+    }
+    glEnd();
+}
+
+void renderclient(playerent *d, const char *mdlname, const char *vwepname, int tex)
+{
+    // int varseed = (int)(size_t)d;
+    int anim = ANIM_IDLE|ANIM_LOOP;
+    float speed = 0.0;
+    vec o(d->o);
+    o.z -= d->eyeheight;
+    int basetime = -((int)(size_t)d&0xFFF);
+    if(d->state==CS_DEAD)
+    {
+        if(d==player1 && d->allowmove()) return;
+        loopv(bounceents) if(bounceents[i]->bouncetype==BT_GIB && bounceents[i]->owner==d) return;
+        d->pitch = 0.1f;
+        anim = ANIM_DEATH;
+        // varseed += d->lastpain;
+        basetime = d->lastpain;
+        int t = lastmillis-d->lastpain;
+        if(t<0 || t>20000) return;
+        if(t>2000)
+        {
+            anim = ANIM_LYING_DEAD|ANIM_NOINTERP|ANIM_LOOP;
+            basetime += 2000;
+            t -= 2000;
+            o.z -= t*t/10000000000.0f*t;
+        }
+    }
+    else if(d->state==CS_EDITING)                   { anim = ANIM_JUMP|ANIM_END; }
+    else if(d->state==CS_LAGGED)                    { anim = ANIM_SALUTE|ANIM_LOOP|ANIM_TRANSLUCENT; }
+    else if(lastmillis-d->lastpain<300)             { anim = d->crouching ? ANIM_CROUCH_PAIN : ANIM_PAIN; speed = 300.0f/4; /*varseed += d->lastpain;*/ basetime = d->lastpain; }
+//     else if(!d->onfloor && d->timeinair>50)         { anim = ANIM_JUMP|ANIM_END; }
+    else if(!d->onfloor && d->timeinair>50)         { anim = (d->crouching ? ANIM_CROUCH_WALK : ANIM_JUMP)|ANIM_END; }
+    else if(d->weaponsel==d->lastattackweapon && lastmillis-d->lastaction<300 && d->lastpain < d->lastaction) { anim = d->crouching ? ANIM_CROUCH_ATTACK : ANIM_ATTACK; speed = 300.0f/8; basetime = d->lastaction; }
+    else if(!d->move && !d->strafe)                 { anim = (d->crouching ? ANIM_CROUCH_IDLE : ANIM_IDLE)|ANIM_LOOP; }
+    else                                            { anim = (d->crouching ? ANIM_CROUCH_WALK : ANIM_RUN)|ANIM_LOOP; speed = 1860/d->maxspeed; }
+    if(d->move < 0) anim |= ANIM_REVERSE;
+    modelattach a[3];
+    int numattach = 0;
+    if(vwepname)
+    {
+        a[numattach].name = vwepname;
+        a[numattach].tag = "tag_weapon";
+        numattach++;
+    }
+
+    if(!stenciling && !reflecting && !refracting)
+    {
+        if(d->weaponsel==d->lastattackweapon && lastmillis-d->lastaction < d->weaponsel->flashtime())
+            anim |= ANIM_PARTICLE;
+        if(d != player1 && d->state==CS_ALIVE)
+        {
+            d->head = vec(-1, -1, -1);
+            a[numattach].tag = "tag_head";
+            a[numattach].pos = &d->head;
+            numattach++;
+        }
+    }
+    if(player1->isspectating() && d->clientnum == player1->followplayercn && player1->spectatemode == SM_FOLLOW3RD_TRANSPARENT)
+    {
+        anim |= ANIM_TRANSLUCENT; // see through followed player
+        if(stenciling) return;
+    }
+    rendermodel(mdlname, anim|ANIM_DYNALLOC, tex, 1.5f, o, d->yaw+90, d->pitch/4, speed, basetime, d, a);
+    if(!stenciling && !reflecting && !refracting)
+    {
+        if(isteam(player1->team, d->team)) renderaboveheadicon(d);
+    }
+}
+
+VARP(teamdisplaymode, 0, 1, 2);
+
+#define SKINBASE "bin_unix/data/packages/models/playermodels"
+VARP(hidecustomskins, 0, 0, 2);
+static vector<char*> playerskinlist;
+
+const char *getclientskin(const char *name, const char *suf)
+{
+    static string tmp;
+    int suflen = (int)strlen(suf), namelen = (int)strlen(name);
+    const char *s, *r = NULL;
+    loopv(playerskinlist)
+    {
+        s = playerskinlist[i];
+        int sl = (int)strlen(s) - suflen;
+        if(sl > 0 && !strcmp(s + sl, suf))
+        {
+            if(namelen == sl && !strncmp(name, s, namelen)) return s; // exact match
+            if(s[sl - 1] == '_')
+            {
+                copystring(tmp, s);
+                tmp[sl - 1] = '\0';
+                if(strstr(name, tmp)) r = s; // partial match
+            }
+        }
+    }
+    return r;
+}
+
+void updateclientname(playerent *d)
+{
+    static bool gotlist = false;
+    if(!gotlist) listfiles(SKINBASE "/custom", "jpg", playerskinlist);
+    gotlist = true;
+    if(!d || !playerskinlist.length()) return;
+    d->skin_noteam = getclientskin(d->name, "_ffa");
+    d->skin_cla = getclientskin(d->name, "_cla");
+    d->skin_rvsf = getclientskin(d->name, "_rvsf");
+}
+
+void renderclient(playerent *d)
+{
+    if(!d) return;
+    int team = team_base(d->team);
+    const char *cs = NULL, *skinbase = SKINBASE, *teamname = team_basestring(team);
+    int skinid = 1 + d->skin();
+    string skin;
+    if(hidecustomskins == 0 || (hidecustomskins == 1 && !m_teammode))
+    {
+        cs = team ? d->skin_rvsf : d->skin_cla;
+        if(!m_teammode && d->skin_noteam) cs = d->skin_noteam;
+    }
+    if(cs)
+        formatstring(skin)("%s/custom/%s.jpg", skinbase, cs);
+    else
+    {
+        if(!m_teammode || !teamdisplaymode) formatstring(skin)("%s/%s/%02i.jpg", skinbase, teamname, skinid);
+        else switch(teamdisplaymode)
+        {
+            case 1: formatstring(skin)("%s/%s/%02i_%svest.jpg", skinbase, teamname, skinid, team ? "blue" : "red"); break;
+            case 2: default: formatstring(skin)("%s/%s/%s.jpg", skinbase, teamname, team ? "blue" : "red"); break;
+        }
+    }
+    string vwep;
+    defformatstring(widn)("modmdlvwep%d", d->weaponsel->type);
+    if(d->weaponsel) formatstring(vwep)("weapons/%s/world", identexists(widn)?getalias(widn):d->weaponsel->info.modelname);
+    else vwep[0] = 0;
+    renderclient(d, "playermodels", vwep[0] ? vwep : NULL, -(int)g_TextureMgr.load(skin)->getId());
+}
+
+void renderclients()
+{
+    playerent *d;
+    loopv(players) if((d = players[i]) && d->state!=CS_SPAWNING && d->state!=CS_SPECTATE && (!player1->isspectating() || player1->spectatemode != SM_FOLLOW1ST || player1->followplayercn != i)) renderclient(d);
+    if(player1->state==CS_DEAD || (reflecting && !refracting)) renderclient(player1);
+}

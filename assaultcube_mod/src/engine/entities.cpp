@@ -2,8 +2,8 @@
 
 #include "cube.h"
 
-#include "renderer/texture.h"
-#include "renderer/shadow.h"
+// #include "renderer/texture.h"
+#include "renderer/render3D/ShadowRender.h"
 #include "renderer/render_cubes.h"
 #include "renderer/render_text.h"
 #include "renderer/render_hud.h"

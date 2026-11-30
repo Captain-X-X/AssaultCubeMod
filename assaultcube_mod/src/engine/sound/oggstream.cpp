@@ -106,7 +106,7 @@ void oggstream::reset()
 
 bool oggstream::open(const char *f)
 {
-    ASSERT(valid);
+    // ASSERT(valid);
     if(!f) return false;
     if(playing() || isopen) reset(); 
 
@@ -139,7 +139,7 @@ bool oggstream::open(const char *f)
 void oggstream::onsourcereassign(source *s)
 {
     // should NEVER happen because streams do have the highest priority, see constructor
-    ASSERT(0);
+    // ASSERT(0);
     if(src && src==s)
     {
         reset();
@@ -149,7 +149,7 @@ void oggstream::onsourcereassign(source *s)
 
 bool oggstream::stream(ALuint bufid)
 {
-    ASSERT(valid);
+    // ASSERT(valid);
 
     loopi(2)
     {
@@ -180,7 +180,7 @@ bool oggstream::stream(ALuint bufid)
 
 bool oggstream::update()
 {
-    ASSERT(valid);
+    // ASSERT(valid);
     if(!isopen || !playing()) return false;
     
     // update buffer queue
@@ -233,33 +233,33 @@ bool oggstream::update()
 
 bool oggstream::playing() 
 { 
-    ASSERT(valid);
+    // ASSERT(valid);
     return src->playing();
 }
 
 void oggstream::updategain() 
 { 
-    ASSERT(valid);
+    // ASSERT(valid);
     src->gain(gain*volume);
 }
 
 void oggstream::setgain(float g)
 { 
-    ASSERT(valid);
+    // ASSERT(valid);
     gain = g;
     updategain();
 }
 
 void oggstream::setvolume(float v)
 {
-    ASSERT(valid);
+    // ASSERT(valid);
     volume = v;
     updategain();
 }
 
 void oggstream::fadein(int startmillis, int fademillis)
 {
-    ASSERT(valid);
+    // ASSERT(valid);
     setgain(0.01f);
     this->startmillis = startmillis;
     this->startfademillis = fademillis;
@@ -267,14 +267,14 @@ void oggstream::fadein(int startmillis, int fademillis)
 
 void oggstream::fadeout(int endmillis, int fademillis)
 {
-    ASSERT(valid);
+    // ASSERT(valid);
     this->endmillis = (endmillis || totalseconds > 0.0f) ? endmillis : lastmillis+(int)totalseconds;
     this->endfademillis = fademillis;
 }
 
 bool oggstream::playback(bool looping)
 {
-    ASSERT(valid);
+    // ASSERT(valid);
     if(playing()) return true;
     this->looping = looping;
     if(!stream(bufferids[0]) || !stream(bufferids[1])) return false;
@@ -289,7 +289,7 @@ bool oggstream::playback(bool looping)
 
 void oggstream::seek(double offset)
 {
-    ASSERT(valid);
+    // ASSERT(valid);
     if(!totalseconds) return;
     ov_time_seek_page(&oggfile, fmod(totalseconds-5.0f, totalseconds));
 }

@@ -43,14 +43,14 @@ enum
 
 void particleinit();
 void particlereset();
-void particle_flash(int type, float scale, float angle, const vec &p);
-void particle_splash(int type, int num, int fade, const vec &p);
-void particle_trail(int type, int fade, const vec &from, const vec &to);
-void particle_emit(int type, int *args, int basetime, int seed, const vec &p);
-void particle_fireball(int type, const vec &o);
-void addshotline(dynent *d, const vec &from, const vec &to);
-bool addbullethole(dynent *d, const vec &from, const vec &to, float radius = 1, bool noisy = true, int type = 0); // shotty
-bool addscorchmark(vec &o, float radius = 7);
+void particle_flash(int type, float scale, float angle, const Vector3& p);
+void particle_splash(int type, int num, int fade, const Vector3& p);
+void particle_trail(int type, int fade, const Vector3& from, const Vector3& to);
+void particle_emit(int type, int *args, int basetime, int seed, const Vector3& p);
+void particle_fireball(int type, const Vector3& o);
+void addshotline(dynent *d, const Vector3& from, const Vector3& to);
+bool addbullethole(dynent *d, const Vector3& from, const Vector3& to, float radius = 1, bool noisy = true, int type = 0); // shotty
+bool addscorchmark(Vector3& o, float radius = 7);
 
 void render_particles(int time, int typemask = ~0);
 

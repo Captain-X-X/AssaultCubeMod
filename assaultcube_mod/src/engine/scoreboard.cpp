@@ -53,7 +53,7 @@ int sortcolumns(coldata *col_a, coldata *col_b)
 struct sline
 {
     string s;
-    color *bgcolor;
+    Vector4* bgcolor;
     char textcolor;
     vector<coldata> cols;
 
@@ -211,7 +211,7 @@ void renderscore(playerent *d)
 {
     const char *status = "";
     string lagping;
-    static color localplayerc(0.2f, 0.2f, 0.2f, 0.2f);
+    static Vector4 localplayerc(0.2f, 0.2f, 0.2f, 0.2f);
     if(d->clientrole==CR_ADMIN) status = d->state==CS_DEAD ? "\f7" : "\f3";
     else if(d->state==CS_DEAD) status = "\f4";
     if (team_isspect(d->team)) copystring(lagping, "SPECT");
@@ -264,7 +264,7 @@ int renderteamscore(teamscore *t)
     line.addcol(sc_clientnum, team_string(t->team));
     line.addcol(sc_name, plrs);
 
-    static color teamcolors[2] = { color(1.0f, 0, 0, 0.2f), color(0, 0, 1.0f, 0.2f) };
+    static Vector4 teamcolors[2] = { Vector4(1.0f, 0, 0, 0.2f), Vector4(0, 0, 1.0f, 0.2f) };
     line.bgcolor = &teamcolors[team_base(t->team)];
     loopv(t->teammembers) renderscore(t->teammembers[i]);
     return n;

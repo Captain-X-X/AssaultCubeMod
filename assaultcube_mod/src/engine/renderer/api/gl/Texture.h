@@ -78,6 +78,7 @@ public:
     Texture* get(unsigned int textureIndex);
     Texture* getByFileName(const std::string& fileName);
     Texture* getDelayedLoadTexture(unsigned int textureIndex);
+    void unloadtexture(unsigned int id);
 
     bool reload(Texture &t);
     bool reload(const std::string& file);
@@ -88,31 +89,5 @@ extern TextureManager g_TextureMgr;
 void scaletexture(uchar *src, uint sw, uint sh, uint bpp, uchar *dst, uint dw, uint dh);
 void createtexture(int tnum, int w, int h, void *pixels, int clamp, bool mipmap, bool canreduce, GLenum format);
 Texture* lookupworldtexture(int tex, bool trydl = true);
-
-/*
-* ==========
-* 
-* ==========
-*/
-struct zone 
-{ 
-    int x1, x2, y1, y2, color; 
-}; // zones (drawn on the minimap)
-
-extern int maxtmus;
-extern void inittmus();
-extern void resettmu(int n);
-extern void scaletmu(int n, int rgbscale, int alphascale = 0);
-extern void colortmu(int n, float r = 0, float g = 0, float b = 0, float a = 0);
-extern void setuptmu(int n, const char *rgbfunc = NULL, const char *alphafunc = NULL);
-
-/*
-* ==========
-* 
-* ==========
-*/
-void loadsky(char *basename, bool reload);
-extern float skyfloor;
-extern void draw_envbox(int fogdist);
 
 #endif

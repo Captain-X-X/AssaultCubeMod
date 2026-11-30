@@ -1,9 +1,11 @@
 #ifndef CUBEFILESTREAM_H
 #define CUBEFILESTREAM_H
-#include "cube_types.h"
-#include "lib/sdl/SDL.h"
+#include "pch.h"
 #include <zlib.h>
-#include <string.h>
+
+#ifndef STANDALONE
+static const int dbggz = 0;
+#endif
 
 /* workaround for some C platforms that have these two functions as macros - not used anywhere */
 #ifdef getchar
@@ -44,8 +46,14 @@ template<class T> inline T bigswap(T n) { return *(const uchar *)&islittleendian
 template<class T> inline void bigswap(T *buf, int len) { if(*(const uchar *)&islittleendian) endianswap(buf, len); }
 #endif
 
-struct stream
+/*
+* ==========
+* 
+* ==========
+*/
+class stream
 {
+public:
     stream() {}
     virtual ~stream() {}
     virtual void close() = 0;
@@ -98,6 +106,94 @@ struct stream
 #endif
 };
 
+/*
+* ==========
+* 
+* ==========
+*/
+struct filestream : stream
+{
+    FILE *file;
+
+    filestream();
+    ~filestream();
+
+    bool open(const char *name, const char *mode);
+    bool opentemp(const char *name, const char *mode);
+    void close();
+    bool end();
+    long tell();
+    bool seek(long offset, int whence);
+    int read(void *buf, int len);
+    int write(const void *buf, int len);
+    int getchar();
+    bool putchar(int c);
+    bool getline(char *str, int len);
+    bool putstring(const char *str);
+
+    int printf(const char *fmt, ...);
+};
+
+/*
+* ==========
+* 
+* ==========
+*/
+struct gzstream : stream
+{
+    enum {
+        MAGIC1 = 0x1F,
+        MAGIC2 = 0x8B,
+        BUFSIZE = 16384,
+        OS_UNIX = 0x03
+    };
+
+    enum {
+        F_ASCII = 0x01,
+        F_CRC = 0x02,
+        F_EXTRA = 0x04,
+        F_NAME = 0x08,
+        F_COMMENT = 0x10,
+        F_RESERVED = 0xE0
+    };
+
+    stream *file;
+    z_stream zfile;
+    uchar *buf;
+    bool reading, writing, autoclose;
+    uint crc;
+    int headersize;
+
+    gzstream();
+    ~gzstream();
+
+    void writeheader();
+    void readbuf(int size = BUFSIZE);
+    int readbyte(int size = BUFSIZE);
+    void skipbytes(int n);
+    bool checkheader();
+    bool open(stream *f, const char *mode, bool needclose, int level);
+    uint getcrc();
+
+    void finishreading();
+    void stopreading();
+    void finishwriting();
+    void stopwriting();
+    void close();
+    bool end();
+    long tell();
+
+    bool seek(long offset, int whence);
+    int read(void *buf, int len);
+    bool flush();
+    int write(const void *buf, int len);
+};
+
+/*
+* ==========
+* 
+* ==========
+*/
 char *path(char *s);
 char *path(const char *s, bool copy);
 char *unixpath(char *s);
@@ -122,8 +218,8 @@ int listzipfiles(const char *dir, const char *ext, vector<char *> &files);
 bool delfile(const char *path);
 bool copyfile(const char *source, const char *destination);
 bool preparedir(const char *destination);
-bool addzip(const char *name, const char *mount = NULL, const char *strip = NULL, bool extract = false, int type = -1);
-bool removezip(const char *name);
+// bool addzip(const char *name, const char *mount = NULL, const char *strip = NULL, bool extract = false, int type = -1);
+// bool removezip(const char *name);
 
 std::string ReadFile(const std::string& file);
 

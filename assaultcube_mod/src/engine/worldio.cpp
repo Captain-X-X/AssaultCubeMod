@@ -10,6 +10,7 @@
 #include "client/clientgame.h"
 #include "server/protocol.h"
 #include "editing.h"
+#include "renderer/Skybox.h"
 
 void backup(char *name, char *backupname)
 {
@@ -549,12 +550,10 @@ bool load_world(char *mname)        // still supports all map formats that have 
     c2skeepalive();
 
     watch.start();
-    // int downloaded = downloadpackages();
-    // if(downloaded > 0) printf("downloaded content (%d KB in %d seconds)\n", downloaded/1000, watch.stop()/1000);
 
     c2skeepalive();
 
-    loadsky(NULL, true);
+    loadsky("", true);
 
     watch.start();
     loopi(256) if(texuse[i]) lookupworldtexture(i, false);

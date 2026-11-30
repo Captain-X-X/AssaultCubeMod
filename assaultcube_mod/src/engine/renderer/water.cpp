@@ -2,6 +2,7 @@
 
 #include "client/clientgame.h"
 #include "editing.h"
+#include "world_light.h"
 
 int wx1, wy1, wx2, wy2;
 float wsx1, wsy1, wsx2, wsy2;

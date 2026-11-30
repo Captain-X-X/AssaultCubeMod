@@ -1,17 +1,6 @@
 #include "pch.h"
 #include "cube.h"
-#include "filestream.h"
-
-// #include <stdio.h>
-// #include <iostream>
-// #include <fstream>
-// #include <string>
-// #include <sstream>
-// #include <iomanip>
-// #include <stdarg.h>
-
-///////////////////////// file system ///////////////////////
-
+#include "FileStream.h"
 #ifndef WIN32
 #include <unistd.h>
 #include <sys/stat.h>
@@ -437,6 +426,11 @@ SDL_RWops *stream::rwops()
 }
 #endif
 
+/*
+* ==========
+* 
+* ==========
+*/
 long stream::size()
 {
     long pos = tell(), endpos;
@@ -471,427 +465,458 @@ bool stream::getline(char *str, int len)
 const int64_t MINFSSIZE = 50000000; // 50MB
 #endif
 
-struct filestream : stream
+/*
+* ==========
+* 
+* ==========
+*/
+filestream::filestream() 
+    : file(NULL)
 {
-    FILE *file;
 
-    filestream() : file(NULL) {}
-    ~filestream() { close(); }
+}
 
-    bool open(const char *name, const char *mode)
-    {
-        if (file)
-            return false;
-        file = fopen(name, mode);
+filestream::~filestream()
+{
+    close();
+}
+
+bool filestream::open(const char *name, const char *mode)
+{
+    if (file)
+        return false;
+    file = fopen(name, mode);
 #ifndef WIN32
-        struct statvfs buf;
-        if (file && strchr(mode, 'w'))
-        {
-            int fail = fstatvfs(fileno(file), &buf);
-            if (fail || (int64_t)buf.f_frsize * (int64_t)buf.f_bavail < MINFSSIZE)
-            {
-                close();
-                return false;
-            }
-        }
-#endif
-        return file != NULL;
-    }
-
-    bool opentemp(const char *name, const char *mode)
+    struct statvfs buf;
+    if (file && strchr(mode, 'w'))
     {
-        if (file)
+        int fail = fstatvfs(fileno(file), &buf);
+        if (fail || (int64_t)buf.f_frsize * (int64_t)buf.f_bavail < MINFSSIZE)
+        {
+            close();
             return false;
-#ifdef WIN32
-        file = fopen(name, mode);
-#else
-        file = tmpfile();
-#endif
-        return file != NULL;
-    }
-
-    void close()
-    {
-        if (file)
-        {
-            fclose(file);
-            file = NULL;
         }
     }
-
-    bool end() { return feof(file) != 0; }
-    long tell() { return ftell(file); }
-    bool seek(long offset, int whence) { return fseek(file, offset, whence) >= 0; }
-    int read(void *buf, int len) { return (int)fread(buf, 1, len, file); }
-    int write(const void *buf, int len) { return (int)fwrite(buf, 1, len, file); }
-    int getchar() { return fgetc(file); }
-    bool putchar(int c) { return fputc(c, file) != EOF; }
-    bool getline(char *str, int len) { return fgets(str, len, file) != NULL; }
-    bool putstring(const char *str) { return fputs(str, file) != EOF; }
-
-    int printf(const char *fmt, ...)
-    {
-        va_list v;
-        va_start(v, fmt);
-        int result = vfprintf(file, fmt, v);
-        va_end(v);
-        return result;
-    }
-};
-
-#ifndef STANDALONE
-// VAR(dbggz, 0, 0, 1);
-const int dbggz = 0;
 #endif
+    return file != NULL;
+}
 
-struct gzstream : stream
+bool filestream::opentemp(const char *name, const char *mode)
 {
-    enum
-    {
-        MAGIC1 = 0x1F,
-        MAGIC2 = 0x8B,
-        BUFSIZE = 16384,
-        OS_UNIX = 0x03
-    };
-
-    enum
-    {
-        F_ASCII = 0x01,
-        F_CRC = 0x02,
-        F_EXTRA = 0x04,
-        F_NAME = 0x08,
-        F_COMMENT = 0x10,
-        F_RESERVED = 0xE0
-    };
-
-    stream *file;
-    z_stream zfile;
-    uchar *buf;
-    bool reading, writing, autoclose;
-    uint crc;
-    int headersize;
-
-    gzstream() : file(NULL), buf(NULL), reading(false), writing(false), autoclose(false), crc(0), headersize(0)
-    {
-        zfile.zalloc = NULL;
-        zfile.zfree = NULL;
-        zfile.opaque = NULL;
-        zfile.next_in = zfile.next_out = NULL;
-        zfile.avail_in = zfile.avail_out = 0;
-    }
-
-    ~gzstream()
-    {
-        close();
-    }
-
-    void writeheader()
-    {
-        uchar header[] = {MAGIC1, MAGIC2, Z_DEFLATED, 0, 0, 0, 0, 0, 0, OS_UNIX};
-        file->write(header, sizeof(header));
-    }
-
-    void readbuf(int size = BUFSIZE)
-    {
-        if (!zfile.avail_in)
-            zfile.next_in = (Bytef *)buf;
-        size = Maths::min(size, int(&buf[BUFSIZE] - &zfile.next_in[zfile.avail_in]));
-        int n = file->read(zfile.next_in + zfile.avail_in, size);
-        if (n > 0)
-            zfile.avail_in += n;
-    }
-
-    int readbyte(int size = BUFSIZE)
-    {
-        if (!zfile.avail_in)
-            readbuf(size);
-        if (!zfile.avail_in)
-            return 0;
-        zfile.avail_in--;
-        return *(uchar *)zfile.next_in++;
-    }
-
-    void skipbytes(int n)
-    {
-        while (n > 0 && zfile.avail_in > 0)
-        {
-            int skipped = Maths::min(n, (int)zfile.avail_in);
-            zfile.avail_in -= skipped;
-            zfile.next_in += skipped;
-            n -= skipped;
-        }
-        if (n <= 0)
-            return;
-        file->seek(n, SEEK_CUR);
-    }
-
-    bool checkheader()
-    {
-        readbuf(10);
-        if (readbyte() != MAGIC1 || readbyte() != MAGIC2 || readbyte() != Z_DEFLATED)
-            return false;
-        int flags = readbyte();
-        if (flags & F_RESERVED)
-            return false;
-        skipbytes(6);
-        if (flags & F_EXTRA)
-        {
-            int len = readbyte(512);
-            len |= readbyte(512) << 8;
-            skipbytes(len);
-        }
-        if (flags & F_NAME)
-            while (readbyte(512))
-                ;
-        if (flags & F_COMMENT)
-            while (readbyte(512))
-                ;
-        if (flags & F_CRC)
-            skipbytes(2);
-        headersize = file->tell() - zfile.avail_in;
-        return zfile.avail_in > 0 || !file->end();
-    }
-
-    bool open(stream *f, const char *mode, bool needclose, int level)
-    {
-        if (file)
-            return false;
-        for (; *mode; mode++)
-        {
-            if (*mode == 'r')
-            {
-                reading = true;
-                break;
-            }
-            else if (*mode == 'w')
-            {
-                writing = true;
-                break;
-            }
-        }
-        if (reading)
-        {
-            if (inflateInit2(&zfile, -MAX_WBITS) != Z_OK)
-                reading = false;
-        }
-        else if (writing && deflateInit2(&zfile, level, Z_DEFLATED, -MAX_WBITS, Maths::min(MAX_MEM_LEVEL, 8), Z_DEFAULT_STRATEGY) != Z_OK)
-            writing = false;
-        if (!reading && !writing)
-            return false;
-
-        autoclose = needclose;
-        file = f;
-        crc = crc32(0, NULL, 0);
-        buf = new uchar[BUFSIZE];
-
-        if (reading)
-        {
-            if (!checkheader())
-            {
-                stopreading();
-                return false;
-            }
-        }
-        else if (writing)
-            writeheader();
-        return true;
-    }
-
-    uint getcrc() { return crc; }
-
-    void finishreading()
-    {
-        if (!reading)
-            return;
-#ifndef STANDALONE
-        if (dbggz)
-        {
-            uint checkcrc = 0, checksize = 0;
-            loopi(4) checkcrc |= uint(readbyte()) << (i * 8);
-            loopi(4) checksize |= uint(readbyte()) << (i * 8);
-            if (checkcrc != crc)
-                conoutf("gzip crc check failed: read %X, calculated %X", checkcrc, crc);
-            if (checksize != zfile.total_out)
-                conoutf("gzip size check failed: read %d, calculated %d", checksize, zfile.total_out);
-        }
+    if (file)
+        return false;
+#ifdef WIN32
+    file = fopen(name, mode);
+#else
+    file = tmpfile();
 #endif
-    }
+    return file != NULL;
+}
 
-    void stopreading()
+void filestream::close()
+{
+    if (file)
     {
-        if (!reading)
-            return;
-        inflateEnd(&zfile);
-        reading = false;
+        fclose(file);
+        file = NULL;
     }
+}
 
-    void finishwriting()
+bool filestream::end()
+{
+    return feof(file) != 0;
+}
+
+long filestream::tell()
+{
+    return ftell(file);
+}
+
+bool filestream::seek(long offset, int whence) 
+{ 
+    return fseek(file, offset, whence) >= 0; 
+}
+
+int filestream::read(void *buf, int len)
+{
+    return (int)fread(buf, 1, len, file);
+}
+
+int filestream::write(const void *buf, int len)
+{
+    return (int)fwrite(buf, 1, len, file);
+}
+
+int filestream::getchar()
+{ 
+    return fgetc(file); 
+}
+
+bool filestream::putchar(int c)
+{ 
+    return fputc(c, file) != EOF; 
+}
+
+bool filestream::getline(char *str, int len) 
+{ 
+    return fgets(str, len, file) != NULL; 
+}
+
+bool filestream::putstring(const char *str) 
+{
+    return fputs(str, file) != EOF; 
+}
+
+int filestream::printf(const char *fmt, ...)
+{
+    va_list v;
+    va_start(v, fmt);
+    int result = vfprintf(file, fmt, v);
+    va_end(v);
+    return result;
+}
+
+/*
+* ==========
+* 
+* ==========
+*/
+gzstream::gzstream() 
+    : file(NULL), buf(NULL), reading(false), writing(false), autoclose(false), crc(0), headersize(0)
+{
+    zfile.zalloc = NULL;
+    zfile.zfree = NULL;
+    zfile.opaque = NULL;
+    zfile.next_in = zfile.next_out = NULL;
+    zfile.avail_in = zfile.avail_out = 0;
+}
+
+gzstream::~gzstream()
+{
+    close();
+}
+
+void gzstream::writeheader()
+{
+    uchar header[] = {MAGIC1, MAGIC2, Z_DEFLATED, 0, 0, 0, 0, 0, 0, OS_UNIX};
+    file->write(header, sizeof(header));
+}
+
+void gzstream::readbuf(int size)
+{
+    if (!zfile.avail_in)
+        zfile.next_in = (Bytef *)buf;
+    size = Maths::min(size, int(&buf[BUFSIZE] - &zfile.next_in[zfile.avail_in]));
+    int n = file->read(zfile.next_in + zfile.avail_in, size);
+    if (n > 0)
+        zfile.avail_in += n;
+}
+
+int gzstream::readbyte(int size)
+{
+    if (!zfile.avail_in)
+        readbuf(size);
+    if (!zfile.avail_in)
+        return 0;
+    zfile.avail_in--;
+    return *(uchar *)zfile.next_in++;
+}
+
+void gzstream::skipbytes(int n)
+{
+    while (n > 0 && zfile.avail_in > 0)
     {
-        if (!writing)
-            return;
-        for (;;)
+        int skipped = Maths::min(n, (int)zfile.avail_in);
+        zfile.avail_in -= skipped;
+        zfile.next_in += skipped;
+        n -= skipped;
+    }
+    if (n <= 0)
+        return;
+    file->seek(n, SEEK_CUR);
+}
+
+bool gzstream::checkheader()
+{
+    readbuf(10);
+    if (readbyte() != MAGIC1 || readbyte() != MAGIC2 || readbyte() != Z_DEFLATED)
+        return false;
+    int flags = readbyte();
+    if (flags & F_RESERVED)
+        return false;
+    skipbytes(6);
+    if (flags & F_EXTRA)
+    {
+        int len = readbyte(512);
+        len |= readbyte(512) << 8;
+        skipbytes(len);
+    }
+    if (flags & F_NAME)
+        while (readbyte(512))
+            ;
+    if (flags & F_COMMENT)
+        while (readbyte(512))
+            ;
+    if (flags & F_CRC)
+        skipbytes(2);
+    headersize = file->tell() - zfile.avail_in;
+    return zfile.avail_in > 0 || !file->end();
+}
+
+bool gzstream::open(stream *f, const char *mode, bool needclose, int level)
+{
+    if (file)
+        return false;
+    for (; *mode; mode++)
+    {
+        if (*mode == 'r')
         {
-            int err = zfile.avail_out > 0 ? deflate(&zfile, Z_FINISH) : Z_OK;
-            if (err != Z_OK && err != Z_STREAM_END)
-                break;
-            flush();
-            if (err == Z_STREAM_END)
-                break;
+            reading = true;
+            break;
         }
-        uchar trailer[8] =
-            {
-                uchar(crc & 0xFF), uchar((crc >> 8) & 0xFF), uchar((crc >> 16) & 0xFF), uchar((crc >> 24) & 0xFF),
-                uchar(zfile.total_in & 0xFF), uchar((zfile.total_in >> 8) & 0xFF), uchar((zfile.total_in >> 16) & 0xFF), uchar((zfile.total_in >> 24) & 0xFF)};
-        file->write(trailer, sizeof(trailer));
+        else if (*mode == 'w')
+        {
+            writing = true;
+            break;
+        }
     }
-
-    void stopwriting()
+    if (reading)
     {
-        if (!writing)
-            return;
-        deflateEnd(&zfile);
+        if (inflateInit2(&zfile, -MAX_WBITS) != Z_OK)
+            reading = false;
+    }
+    else if (writing && deflateInit2(&zfile, level, Z_DEFLATED, -MAX_WBITS, Maths::min(MAX_MEM_LEVEL, 8), Z_DEFAULT_STRATEGY) != Z_OK)
         writing = false;
-    }
+    if (!reading && !writing)
+        return false;
 
-    void close()
+    autoclose = needclose;
+    file = f;
+    crc = crc32(0, NULL, 0);
+    buf = new uchar[BUFSIZE];
+
+    if (reading)
     {
-        if (reading)
-            finishreading();
-        stopreading();
-        if (writing)
-            finishwriting();
-        stopwriting();
-        DELETEA(buf);
-        if (autoclose)
-            DELETEP(file);
-    }
-
-    bool end() { return !reading && !writing; }
-    long tell() { return reading ? zfile.total_out : (writing ? zfile.total_in : -1); }
-
-    bool seek(long offset, int whence)
-    {
-        if (writing || !reading)
-            return false;
-
-        if (whence == SEEK_END)
+        if (!checkheader())
         {
-            uchar skip[512];
-            while (read(skip, sizeof(skip)) == sizeof(skip))
-                ;
-            return !offset;
-        }
-        else if (whence == SEEK_CUR)
-            offset += zfile.total_out;
-
-        if (offset >= (int)zfile.total_out)
-            offset -= zfile.total_out;
-        else if (offset < 0 || !file->seek(headersize, SEEK_SET))
+            stopreading();
             return false;
+        }
+    }
+    else if (writing)
+        writeheader();
+    return true;
+}
+
+uint gzstream::getcrc()
+{
+    return crc;
+}
+
+void gzstream::finishreading()
+{
+    if (!reading)
+        return;
+#ifndef STANDALONE
+    if (dbggz)
+    {
+        uint checkcrc = 0, checksize = 0;
+        loopi(4) checkcrc |= uint(readbyte()) << (i * 8);
+        loopi(4) checksize |= uint(readbyte()) << (i * 8);
+        if (checkcrc != crc)
+            conoutf("gzip crc check failed: read %X, calculated %X", checkcrc, crc);
+        if (checksize != zfile.total_out)
+            conoutf("gzip size check failed: read %d, calculated %d", checksize, zfile.total_out);
+    }
+#endif
+}
+
+void gzstream::stopreading()
+{
+    if (!reading)
+        return;
+    inflateEnd(&zfile);
+    reading = false;
+}
+
+void gzstream::finishwriting()
+{
+    if (!writing)
+        return;
+    for (;;)
+    {
+        int err = zfile.avail_out > 0 ? deflate(&zfile, Z_FINISH) : Z_OK;
+        if (err != Z_OK && err != Z_STREAM_END)
+            break;
+        flush();
+        if (err == Z_STREAM_END)
+            break;
+    }
+    uchar trailer[8] =
+        {
+            uchar(crc & 0xFF), uchar((crc >> 8) & 0xFF), uchar((crc >> 16) & 0xFF), uchar((crc >> 24) & 0xFF),
+            uchar(zfile.total_in & 0xFF), uchar((zfile.total_in >> 8) & 0xFF), uchar((zfile.total_in >> 16) & 0xFF), uchar((zfile.total_in >> 24) & 0xFF)};
+    file->write(trailer, sizeof(trailer));
+}
+
+void gzstream::stopwriting()
+{
+    if (!writing)
+        return;
+    deflateEnd(&zfile);
+    writing = false;
+}
+
+void gzstream::close()
+{
+    if (reading)
+        finishreading();
+    stopreading();
+    if (writing)
+        finishwriting();
+    stopwriting();
+    DELETEA(buf);
+    if (autoclose)
+        DELETEP(file);
+}
+
+bool gzstream::end()
+{
+    return !reading && !writing;
+}
+
+long gzstream::tell()
+{
+    return reading ? zfile.total_out : (writing ? zfile.total_in : -1);
+}
+
+bool gzstream::seek(long offset, int whence)
+{
+    if (writing || !reading)
+        return false;
+
+    if (whence == SEEK_END)
+    {
+        uchar skip[512];
+        while (read(skip, sizeof(skip)) == sizeof(skip))
+            ;
+        return !offset;
+    }
+    else if (whence == SEEK_CUR)
+        offset += zfile.total_out;
+
+    if (offset >= (int)zfile.total_out)
+        offset -= zfile.total_out;
+    else if (offset < 0 || !file->seek(headersize, SEEK_SET))
+        return false;
+    else
+    {
+        if (zfile.next_in && zfile.total_in <= uint(zfile.next_in - buf))
+        {
+            zfile.avail_in += zfile.total_in;
+            zfile.next_in -= zfile.total_in;
+        }
         else
         {
-            if (zfile.next_in && zfile.total_in <= uint(zfile.next_in - buf))
-            {
-                zfile.avail_in += zfile.total_in;
-                zfile.next_in -= zfile.total_in;
-            }
-            else
-            {
-                zfile.avail_in = 0;
-                zfile.next_in = NULL;
-            }
-            inflateReset(&zfile);
-            crc = crc32(0, NULL, 0);
+            zfile.avail_in = 0;
+            zfile.next_in = NULL;
         }
-
-        uchar skip[512];
-        while (offset > 0)
-        {
-            int skipped = Maths::min(offset, (long)sizeof(skip));
-            if (read(skip, skipped) != skipped)
-            {
-                stopreading();
-                return false;
-            }
-            offset -= skipped;
-        }
-
-        return true;
+        inflateReset(&zfile);
+        crc = crc32(0, NULL, 0);
     }
 
-    int read(void *buf, int len)
+    uchar skip[512];
+    while (offset > 0)
     {
-        if (!reading || !buf || !len)
-            return 0;
-        zfile.next_out = (Bytef *)buf;
-        zfile.avail_out = len;
-        while (zfile.avail_out > 0)
+        int skipped = Maths::min(offset, (long)sizeof(skip));
+        if (read(skip, skipped) != skipped)
         {
+            stopreading();
+            return false;
+        }
+        offset -= skipped;
+    }
+
+    return true;
+}
+
+int gzstream::read(void *buf, int len)
+{
+    if (!reading || !buf || !len)
+        return 0;
+    zfile.next_out = (Bytef *)buf;
+    zfile.avail_out = len;
+    while (zfile.avail_out > 0)
+    {
+        if (!zfile.avail_in)
+        {
+            readbuf(BUFSIZE);
             if (!zfile.avail_in)
             {
-                readbuf(BUFSIZE);
-                if (!zfile.avail_in)
-                {
-                    stopreading();
-                    break;
-                }
-            }
-            int err = inflate(&zfile, Z_NO_FLUSH);
-            if (err == Z_STREAM_END)
-            {
-                crc = crc32(crc, (Bytef *)buf, len - zfile.avail_out);
-                finishreading();
-                stopreading();
-                return len - zfile.avail_out;
-            }
-            else if (err != Z_OK)
-            {
                 stopreading();
                 break;
             }
         }
-        crc = crc32(crc, (Bytef *)buf, len - zfile.avail_out);
-        return len - zfile.avail_out;
-    }
-
-    bool flush()
-    {
-        if (zfile.next_out && zfile.avail_out < BUFSIZE)
+        int err = inflate(&zfile, Z_NO_FLUSH);
+        if (err == Z_STREAM_END)
         {
-            if (file->write(buf, BUFSIZE - zfile.avail_out) != int(BUFSIZE - zfile.avail_out))
-                return false;
+            crc = crc32(crc, (Bytef *)buf, len - zfile.avail_out);
+            finishreading();
+            stopreading();
+            return len - zfile.avail_out;
         }
-        zfile.next_out = buf;
-        zfile.avail_out = BUFSIZE;
-        return true;
-    }
-
-    int write(const void *buf, int len)
-    {
-        if (!writing || !buf || !len)
-            return 0;
-        zfile.next_in = (Bytef *)buf;
-        zfile.avail_in = len;
-        while (zfile.avail_in > 0)
+        else if (err != Z_OK)
         {
-            if (!zfile.avail_out && !flush())
-            {
-                stopwriting();
-                break;
-            }
-            int err = deflate(&zfile, Z_NO_FLUSH);
-            if (err != Z_OK)
-            {
-                stopwriting();
-                break;
-            }
+            stopreading();
+            break;
         }
-        crc = crc32(crc, (Bytef *)buf, len - zfile.avail_in);
-        return len - zfile.avail_in;
     }
-};
+    crc = crc32(crc, (Bytef *)buf, len - zfile.avail_out);
+    return len - zfile.avail_out;
+}
 
-stream *openrawfile(const char *filename, const char *mode)
+bool gzstream::flush()
+{
+    if (zfile.next_out && zfile.avail_out < BUFSIZE)
+    {
+        if (file->write(buf, BUFSIZE - zfile.avail_out) != int(BUFSIZE - zfile.avail_out))
+            return false;
+    }
+    zfile.next_out = buf;
+    zfile.avail_out = BUFSIZE;
+    return true;
+}
+
+int gzstream::write(const void *buf, int len)
+{
+    if (!writing || !buf || !len)
+        return 0;
+    zfile.next_in = (Bytef *)buf;
+    zfile.avail_in = len;
+    while (zfile.avail_in > 0)
+    {
+        if (!zfile.avail_out && !flush())
+        {
+            stopwriting();
+            break;
+        }
+        int err = deflate(&zfile, Z_NO_FLUSH);
+        if (err != Z_OK)
+        {
+            stopwriting();
+            break;
+        }
+    }
+    crc = crc32(crc, (Bytef *)buf, len - zfile.avail_in);
+    return len - zfile.avail_in;
+}
+
+/*
+* ==========
+* 
+* ==========
+*/
+stream* openrawfile(const char *filename, const char *mode)
 {
     const char *found = findfile(filename, mode);
 #ifndef STANDALONE

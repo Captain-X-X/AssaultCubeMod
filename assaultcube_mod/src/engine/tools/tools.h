@@ -13,45 +13,6 @@
 #endif
 #define NULL 0
 
-#ifdef _DEBUG
-#ifdef __GNUC__
-#define ASSERT(c)      \
-    if (!(c))          \
-    {                  \
-        asm("int $3"); \
-    }
-#else
-#define ASSERT(c)   \
-    if (!(c))       \
-    {               \
-        __asm int 3 \
-    }
-#endif
-
-#include <iostream>
-#define DEBUG(v)                                                                                                  \
-    if (DEBUGCOND)                                                                                                \
-    {                                                                                                             \
-        std::cout << behindpath(__FILE__) << ":" << __LINE__ << " " << __FUNCTION__ << "(..) " << v << std::endl; \
-    }
-#define DEBUGVAR(v)                                                                                                              \
-    if (DEBUGCOND)                                                                                                               \
-    {                                                                                                                            \
-        std::cout << behindpath(__FILE__) << ":" << __LINE__ << " " << __FUNCTION__ << "(..) " << #v << " = " << v << std::endl; \
-    }
-#else
-#define DEBUG(v) \
-    {            \
-    }
-#define DEBUGVAR(v) \
-    {               \
-    }
-#define ASSERT(c) \
-    if (c)        \
-    {             \
-    }
-#endif
-
 #ifdef swap
 #undef swap
 #endif
@@ -79,6 +40,45 @@ static inline void swap(T &a, T &b)
         p = 0;     \
     }
 #define DELETEA(p) if (p) { delete[] p; p = 0; }
+
+// #ifdef _DEBUG
+// #ifdef __GNUC__
+// #define ASSERT(c)      \
+//     if (!(c))          \
+//     {                  \
+//         asm("int $3"); \
+//     }
+// #else
+// #define ASSERT(c)   \
+//     if (!(c))       \
+//     {               \
+//         __asm int 3 \
+//     }
+// #endif
+
+// #include <iostream>
+// #define DEBUG(v)                                                                                                  \
+//     if (DEBUGCOND)                                                                                                \
+//     {                                                                                                             \
+//         std::cout << behindpath(__FILE__) << ":" << __LINE__ << " " << __FUNCTION__ << "(..) " << v << std::endl; \
+//     }
+// #define DEBUGVAR(v)                                                                                                              \
+//     if (DEBUGCOND)                                                                                                               \
+//     {                                                                                                                            \
+//         std::cout << behindpath(__FILE__) << ":" << __LINE__ << " " << __FUNCTION__ << "(..) " << #v << " = " << v << std::endl; \
+//     }
+// #else
+// #define DEBUG(v) \
+//     {            \
+//     }
+// #define DEBUGVAR(v) \
+//     {               \
+//     }
+// #define ASSERT(c) \
+//     if (c)        \
+//     {             \
+//     }
+// #endif
 
 #ifdef WIN32
 #ifdef M_PI
@@ -343,11 +343,17 @@ struct ringbuf
 
 #ifndef STANDALONE
 // ease time measurement
-struct stopwatch
+class stopwatch
 {
+public:
     int millis;
 
-    stopwatch() : millis(-1) {}
+public:
+    stopwatch()
+        : millis(-1)
+    {
+
+    }
 
     void start()
     {
@@ -357,7 +363,7 @@ struct stopwatch
     // returns elapsed time
     int stop()
     {
-        ASSERT(millis >= 0);
+        // ASSERT(millis >= 0);
         int time = SDL_GetTicks() - millis;
         millis = -1;
         return time;
@@ -402,9 +408,5 @@ extern const char *iprtoa(const struct iprange &ipr);
 extern int cmpiprange(const struct iprange *a, const struct iprange *b);
 extern int cmpipmatch(const struct iprange *a, const struct iprange *b);
 extern const char *hiddenpwd(const char *pwd, int showchars = 0);
-
-#if defined(WIN32) && !defined(_DEBUG) && !defined(__GNUC__)
-extern void stackdumper(unsigned int type, EXCEPTION_POINTERS *ep);
-#endif
 
 #endif

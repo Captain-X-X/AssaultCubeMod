@@ -1,9 +1,14 @@
 #include "pch.h"
 #include "Model.h"
 #include "../render_particles.h"
-#include "../shadow.h"
+#include "ShadowRender.h"
 #include "../render_cubes.h"
 #include "lib/glad/glad.h"
+#include "physics.h"
+
+#include "ModelRender.h"
+#include "../world_ocull.h"
+#include "physics.h"
 
 //  i dont like this include.
 #include "client/client.h"
@@ -19,7 +24,18 @@ int dbgvlight = 0;
 VARP(mdldlist, 0, 1, 1);
 Vector3 modelpos;
 float modelyaw, modelpitch;
-extern int animationinterpolationtime;
+extern int dynshadow;
+extern int dynshadowdecay;
+VARP(animationinterpolationtime, 0, 150, 1000);
+extern int numbatches;
+Model* loadingmodel = NULL;
+
+#include "../types/tristrip.h"
+#include "../types/ModelCache.h"
+#include "Model.h"
+#include "ModelMD2.h"
+#include "ModelMD3.h"
+#define checkmdl if(!loadingmodel) { conoutf("not loading a model"); return; }
 
 /*
 * ==========
@@ -879,3 +895,198 @@ std::vector<ModelPart*>& Model::getParts()
 { 
     return m_parts; 
 };
+
+/*
+* ==========
+* thiw will all be cleaned up soon.
+* ==========
+*/
+
+void mdlcullface(int *cullface)
+{
+    checkmdl;
+    loadingmodel->cullface = *cullface!=0;
+}
+COMMAND(mdlcullface, "i");
+
+void mdlvertexlight(int *vertexlight)
+{
+    checkmdl;
+    loadingmodel->vertexlight = *vertexlight!=0;
+}
+COMMAND(mdlvertexlight, "i");
+
+void mdltranslucent(int *translucency)
+{
+    checkmdl;
+    loadingmodel->translucency = *translucency/100.0f;
+}
+COMMAND(mdltranslucent, "i");
+
+void mdlalphatest(int *alphatest)
+{
+    checkmdl;
+    loadingmodel->alphatest = *alphatest/100.0f;
+}
+COMMAND(mdlalphatest, "i");
+
+void mdlalphablend(int *alphablend) //ALX Alpha channel models
+{ 	 
+    checkmdl;
+    loadingmodel->alphablend = *alphablend!=0;
+}
+COMMAND(mdlalphablend, "i");
+	 
+void mdlscale(int *percent)
+{
+    checkmdl;
+    float scale = 0.3f;
+    if(*percent>0) scale = *percent/100.0f;
+    else if(*percent<0) scale = 0.0f;
+    loadingmodel->scale = scale;
+}
+COMMAND(mdlscale, "i");
+
+void mdltrans(float *x, float *y, float *z)
+{
+    checkmdl;
+    loadingmodel->translate = vec(*x, *y, *z);
+}
+COMMAND(mdltrans, "fff");
+
+void mdlshadowdist(int *dist)
+{
+    checkmdl;
+    loadingmodel->shadowdist = *dist;
+}
+COMMAND(mdlshadowdist, "i");
+
+void mdlcachelimit(int *limit)
+{
+    checkmdl;
+    loadingmodel->cachelimit = *limit;
+}
+COMMAND(mdlcachelimit, "i");
+
+vector<mapmodelinfo> mapmodels;
+
+void mapmodel(int *rad, int *h, int *zoff, char *snap, char *name)
+{
+    mapmodelinfo& mmi = mapmodels.add();
+    mmi.rad = *rad;
+    mmi.h = *h;
+    mmi.zoff = *zoff;
+    mmi.m = NULL;
+    formatstring(mmi.name)("mapmodels/%s", name);
+}
+COMMAND(mapmodel, "iiiss");
+
+void mapmodelreset()
+{
+    if (execcontext==IEXC_MAPCFG) {
+        mapmodels.shrink(0);
+    }
+}
+COMMAND(mapmodelreset, "");
+
+mapmodelinfo &getmminfo(int i) 
+{ 
+    return mapmodels.inrange(i) ? mapmodels[i] : *(mapmodelinfo *)0; 
+}
+
+hashtable<const char *, Model* > mdllookup;
+Model* nomodel = NULL;
+
+Model* loadmodel(const char *name, int i, bool trydl)
+{
+    if(!name) {
+        if(!mapmodels.inrange(i)) {
+            return NULL;
+        }
+
+        mapmodelinfo& mmi = mapmodels[i];
+        if(mmi.m) {
+            return mmi.m;
+        }
+        name = mmi.name;
+    }
+    Model* *mm = mdllookup.access(name);
+    Model* m;
+    if(mm) {
+        m = *mm;
+    }
+    else {
+        pushscontext(IEXC_MDLCFG);
+        m = new ModelMD2(name);
+        loadingmodel = m;
+        if(!m->load()) {
+            delete m;
+            m = new ModelMD3(name);
+            loadingmodel = m;
+            if(!m->load()) {
+                delete m;
+                loadingmodel = NULL;
+                mdllookup.access(newstring(name), nomodel);
+                conoutf("\f3failed to load model %s", name);
+            }
+        }
+        popscontext();
+        if(!loadingmodel) {
+            if(!trydl) {
+                conoutf(_("failed to load model %s"), name);
+                if(!nomodel) nomodel = new ModelMD2("nomodel");
+                m = nomodel;
+                mdllookup.access(newstring(name), m);
+            }
+        }
+        else mdllookup.access(m->getName().c_str(), m);
+        loadingmodel = NULL;
+    }
+    if(m == nomodel) {
+        return NULL;
+    }
+    if(mapmodels.inrange(i) && !mapmodels[i].m) {
+        mapmodels[i].m = m;
+    }
+    return m;
+}
+
+void cleanupmodels()
+{
+    enumerate(mdllookup, Model* , m, m->cleanup());
+}
+
+int findanim(const char *name)
+{
+    const char *names[] = { 
+        "idle", 
+        "run", 
+        "attack", 
+        "pain", 
+        "jump", 
+        "land", 
+        "flipoff", 
+        "salute", 
+        "taunt", 
+        "wave", 
+        "point", 
+        "crouch idle", 
+        "crouch walk", 
+        "crouch attack", 
+        "crouch pain", 
+        "crouch death", 
+        "death", 
+        "lying dead", 
+        "flag", 
+        "gun idle", 
+        "gun shoot", 
+        "gun reload", 
+        "gun throw", 
+        "mapmodel", 
+        "trigger", 
+        "decay", 
+        "all" 
+    };
+    loopi(sizeof(names)/sizeof(names[0])) if(!strcmp(name, names[i])) return i;
+    return -1;
+}

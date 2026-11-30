@@ -4,7 +4,7 @@
 #include "maths/aabb.h"
 #include "maths/vector_maths.h"
 #include "maths/matrix_maths.h"
-#include "../texture.h"
+#include "../api/gl/Texture.h"
 #include "../types/VertexData.h"
 #include "VertexAnimation.h"
 #include "ModelCache.h"
