@@ -6,7 +6,7 @@
 #include "cube.h"
 #include "physics.h"
 #include "world.h"
-#include "renderer/render_model.h"
+#include "renderer/render3D/ModelRender.h"
 #include "renderer/render_hud.h"
 #include "renderer/render_text.h"
 

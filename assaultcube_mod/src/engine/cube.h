@@ -14,7 +14,7 @@
 using namespace Maths;
 
 // client
-#include "renderer/Model.h"
+#include "renderer/render3D/Model.h"
 #include "sound/sound.h"
 #include "weapon.h"
 #include "entity.h"

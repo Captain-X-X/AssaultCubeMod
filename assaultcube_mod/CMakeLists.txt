@@ -21,7 +21,7 @@ add_compile_options(
 find_package(OpenGL REQUIRED)
 find_package(OpenAL REQUIRED)
 find_package(SDL REQUIRED)
-find_package(CURL REQUIRED)
+# find_package(CURL REQUIRED)
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(VORBIS REQUIRED vorbisfile)
@@ -60,7 +60,7 @@ target_include_directories(native_client PRIVATE
     src/engine
     ${SDL_INCLUDE_DIR}
     ${OPENAL_INCLUDE_DIR}
-    ${CURL_INCLUDE_DIRS}
+    #${CURL_INCLUDE_DIRS}
     ${VORBIS_INCLUDE_DIRS}
     ${CMAKE_SOURCE_DIR}/include
     ${ENET_INCLUDE_DIRS}
@@ -71,7 +71,7 @@ target_link_libraries(native_client PRIVATE
     OpenGL::GL
     ${SDL_LIBRARY}
     OpenAL::OpenAL
-    CURL::libcurl
+    #CURL::libcurl
     ${VORBIS_LIBRARIES}
     enet
     X11

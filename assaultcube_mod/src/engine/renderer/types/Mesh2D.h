@@ -20,7 +20,7 @@ public:
     virtual ~Mesh2D();
 
     void allocMeshSize(size_t verts, size_t indis);
-    void mergeMesh(Mesh2D& mesh);
+    void mergeMesh(Mesh2D& mesh, class Material* bakeMaterial = nullptr);
     void destroyMesh(); // swap with empty vectors
     void reset(); // .clear
 
@@ -30,6 +30,15 @@ public:
     // getters
     std::vector<VertexData2D>& getVertices()    { return m_vertices; };
     std::vector<unsigned int>& getIndices()     { return m_indices; };
+    bool isValid() const {
+        if (m_vertices.empty()) {
+            return false;
+        }
+        return true;
+    }
+
+    size_t vertexCount() const { return m_vertices.size(); }
+    size_t indexCount() const { return m_indices.size(); }
 };
 
 #endif

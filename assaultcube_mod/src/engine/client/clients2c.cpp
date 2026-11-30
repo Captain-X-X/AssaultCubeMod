@@ -6,7 +6,7 @@
 #include "physics.h"
 #include "entities.h"
 
-#include "renderer/render_model.h"
+#include "renderer/render3D/ModelRender.h"
 #include "renderer/render_hud.h"
 #include "renderer/world_light.h"
 

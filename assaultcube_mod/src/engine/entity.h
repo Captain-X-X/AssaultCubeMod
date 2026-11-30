@@ -492,9 +492,9 @@ struct package
     int type, number;
     bool pending;
     pckserver *source;
-    CURL *curl;
+    // CURL *curl;
 
-    package() : name(NULL), type(-1), number(0), pending(false), source(NULL), curl(NULL) {}
+    package() : name(NULL), type(-1), number(0), pending(false), source(NULL)/*, curl(NULL)*/ {}
 };
 #endif
 #endif

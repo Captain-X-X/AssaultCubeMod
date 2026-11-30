@@ -23,19 +23,20 @@ void PrintMatrix4(Matrix4& mat)
     printf("end:\n");
 }
 
-void Renderer2D::uploadVertexData(VertexData2D* map, RenderCommand2D& cmd)
+size_t Renderer2D::uploadVertexData(VertexData2D* map, RenderCommand2D& cmd)
 {
     if (map == nullptr) {
-        return;
+        return 0;
     }
     if (m_vertCount == RENDERER2D_VBUFFER_SIZE) {
         printf("Renderer2D: max vertex count hit! [max=%ld]\n", RENDERER2D_VBUFFER_SIZE);
-        return;
+        return 0;
     }
 
-    Mesh2D* pMesh = cmd.pMesh;
-    VertexData2D* pMeshVertexData = pMesh->getVertices().data();
-    for (size_t i = 0; i < pMesh->getVertices().size(); i++) {
+    Mesh2D mesh = cmd.data.mesh;
+    VertexData2D* pMeshVertexData = mesh.getVertices().data();
+    size_t vertexCount = mesh.getVertices().size();
+    for (size_t i = 0; i < vertexCount; i++) {
         map[i].position.x = ( pMeshVertexData[i].position.x + cmd.transform.origin.x );
         map[i].position.y = ( pMeshVertexData[i].position.y + cmd.transform.origin.y );
         map[i].position.z = ( pMeshVertexData[i].position.z + cmd.transform.origin.z );
@@ -44,40 +45,37 @@ void Renderer2D::uploadVertexData(VertexData2D* map, RenderCommand2D& cmd)
         map[i].uv.y = pMeshVertexData[i].uv.y;
 
         if (cmd.bUseMaterialColour) {
-            if (cmd.pMaterial) {
-                map[i].colour.x = cmd.pMaterial->colour.x;
-                map[i].colour.y = cmd.pMaterial->colour.y;
-                map[i].colour.z = cmd.pMaterial->colour.z;
-                map[i].colour.w = cmd.pMaterial->colour.w;
+            if (cmd.data.material) {
+                map[i].colour = cmd.data.material->colour;
             }
         }
         else {
-            map[i].colour.x = pMeshVertexData[i].colour.x;
-            map[i].colour.y = pMeshVertexData[i].colour.y;
-            map[i].colour.z = pMeshVertexData[i].colour.z;
-            map[i].colour.w = pMeshVertexData[i].colour.w;
+            map[i].colour = pMeshVertexData[i].colour;
         }
     }
-    m_vertCount += pMesh->getVertices().size();
+    m_vertCount += vertexCount;
+    return vertexCount;
 }
 
-void Renderer2D::uploadIndexData(unsigned int* map, RenderCommand2D& cmd, unsigned int vertexBaseOffset)
+size_t Renderer2D::uploadIndexData(unsigned int* map, RenderCommand2D& cmd, unsigned int vertexBaseOffset)
 {
     if (map == nullptr) {
-        return;
+        return 0;
     }
     if (m_indxCount == RENDERER2D_IBUFFER_SIZE) {
         printf("Renderer2D: max vertex count hit! [max=%d]\n", RENDERER2D_IBUFFER_SIZE);
-        return;
+        return 0;
     }
 
-    Mesh2D* pMesh = cmd.pMesh;
-    for (size_t i = 0; i < pMesh->getIndices().size(); i++) {
-        unsigned int v = pMesh->getIndices()[i] + vertexBaseOffset;
+    Mesh2D& mesh = cmd.data.mesh;
+    size_t indexCount = mesh.getIndices().size();
+    for (size_t i = 0; i < indexCount; i++) {
+        unsigned int v = mesh.getIndices()[i] + vertexBaseOffset;
         map[i] = v;
         // printf("  index = %d\n", map[i]);
     }
-    m_indxCount += pMesh->getIndices().size();
+    m_indxCount += indexCount;
+    return indexCount;
 }
 
 Renderer2D::Renderer2D()
@@ -146,36 +144,37 @@ void Renderer2D::begin()
     m_collectDrawCommands = true;
 }
 
-void Renderer2D::submitSprite(Sprite& sprite, const Transform& transform)
+void Renderer2D::submitCommand(const RenderCommand2D& cmd)
 {
-    if (sprite.isCreated()) {
-        RenderCommand2D cmd = RenderCommand2D();
-        cmd.type = RenderCommand2DTypes_t::DRAW_INDEXED;
-        cmd.pMesh = &sprite.getMesh();
-        cmd.pMaterial = sprite.getMaterial();
-        cmd.transform = transform;
-        cmd.bUseMaterialColour = false;
-        m_cmds.push_back(cmd);
+    if (!cmd.data.mesh.isValid()) {
+        return;
     }
+    m_cmds.push_back(cmd);
 }
 
-void Renderer2D::submitSpriteStatic(Sprite& sprite, const Transform& transform)
+void Renderer2D::submitCommandList(const std::vector<RenderCommand2D>& cmd)
 {
-    if (sprite.isCreated()) {
-        m_sprites.push_back(sprite);
+    if (cmd.empty()) {
+        return;
     }
+
+    m_cmds.insert(
+        m_cmds.end(),
+        cmd.begin(),
+        cmd.end()
+    );
 }
 
-void Renderer2D::SubmitRectCMD(float x, float y, float w, float h, const Vector4& tint, Material* pmat)
+void Renderer2D::submitMesh(const Mesh2D& mesh, Material* material)
 {
-    RenderCommand2D rCmd;
+    RenderCommand2D r2d;
+    r2d.data.mesh = mesh;
+    r2d.data.material = material;
+    r2d.bUseMaterialColour = false;
+    r2d.type = RenderCommand2DTypes_t::DRAW_INDEXED;
 
-    // Mesh
-}
-
-void Renderer2D::SubmitRectRotatedCMD(float x, float y, float w, float h, float rot, const Vector4& tint, Material* pmat)
-{
-
+    // call this instead of sirect push_back for handling if needed later
+    submitCommand(r2d);
 }
 
 void Renderer2D::end()
@@ -183,70 +182,30 @@ void Renderer2D::end()
     if (m_collectDrawCommands == false) {
         return;
     }
-    m_collectDrawCommands = false;
     if (m_cmds.empty()) {
-        if (m_sprites.empty()) {
-            return;
-        }
+        return;
     }
-
-    for (size_t i = 0; i < m_sprites.size(); i++) {
-        RenderCommand2D cmd = RenderCommand2D();
-        cmd.type = RenderCommand2DTypes_t::DRAW_INDEXED;
-        cmd.pMesh = &m_sprites[i].getMesh();
-        cmd.pMaterial = m_sprites[i].getMaterial();
-        
-        cmd.transform = Transform();
-        cmd.transform.origin.x = 0.0f;
-        cmd.transform.origin.y = 0.0f;
-        cmd.transform.origin.z = 0.0f;
-        cmd.transform.rotation.x = 0.0f;
-        cmd.transform.rotation.y = 0.0f;
-        cmd.transform.rotation.z = 0.0f;
-
-        cmd.bUseMaterialColour = false;
-        m_cmds.push_back(cmd);
-    }
-
-    // std::sort(m_cmds.begin(), m_cmds.end(), [](const RenderCommand2D& a, const RenderCommand2D& b){
-    //     std::string name0;
-    //     std::string name1;
-    //
-    //     if (a.pMaterial) {
-    //         name0 = a.pMaterial->getName();
-    //     }
-    //
-    //     if (b.pMaterial) {
-    //         name1 = b.pMaterial->getName();
-    //     }
-    //
-    //     return name0 < name1;
-    // });
+    m_collectDrawCommands = false;
 
     VertexData2D* pVertexBufferData = (VertexData2D*)m_pVertexBuffer->mapBuffer();
     unsigned int* pIndexBufferData = (unsigned int*)m_pindexBuffer->mapBuffer();
-
     unsigned int baseVertexOffset = 0;
-    // printf("start:\n");
     for (size_t i = 0; i < m_cmds.size(); i++) {
         RenderCommand2D& cmd = m_cmds[i];
 
-        uploadVertexData(pVertexBufferData, cmd);
-        pVertexBufferData += cmd.pMesh->getVertices().size();
+        size_t vCount = uploadVertexData(pVertexBufferData, cmd);
+        pVertexBufferData += vCount;
 
         switch (m_cmds[i].type) {
         case RenderCommand2DTypes_t::DRAW_ARRAYS: { break; }
         case RenderCommand2DTypes_t::DRAW_INDEXED: {
-            uploadIndexData(pIndexBufferData, cmd, baseVertexOffset);
-            pIndexBufferData += cmd.pMesh->getIndices().size();
-            baseVertexOffset += cmd.pMesh->getVertices().size();
+            pIndexBufferData += uploadIndexData(pIndexBufferData, cmd, baseVertexOffset);
+            baseVertexOffset += vCount;
             break;
         }
         default: { break; }
         }
-        
     }
-    // printf("end\n");
     // printf("vertex count = %d, index count = %d\n", m_vertCount, m_indxCount);
     m_pVertexBuffer->unmapBuffer();
     m_pindexBuffer->unmapBuffer();
@@ -301,7 +260,6 @@ void Renderer2D::flush()
     m_indxCount = 0;
     m_vertCount = 0;
     m_cmds.clear();
-    m_sprites.clear();
 }
 
 void Renderer2D::setViewport(const Viewport& vp)

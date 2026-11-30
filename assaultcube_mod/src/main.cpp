@@ -15,7 +15,7 @@
 
 #include "engine/renderer/shadow.h"
 #include "engine/renderer/render_text.h"
-#include "engine/renderer/render_model.h"
+#include "renderer/render3D/ModelRender.h"
 #include "engine/renderer/render_hud.h"
 #include "engine/renderer/render_particles.h"
 #include "engine/renderer/rendergl.h"
@@ -226,17 +226,15 @@ int main(int argc, char **argv)
 
     inmainloop = true;
     g_TextureMgr.m_mloutput = true;
-    Sprite testSprite1;
     Material* pSpriteMaterial1 = g_MaterialMgr.getMaterial("white");
     Material mat0 = *pSpriteMaterial1;
-    testSprite1.create(10.0f, 10.0f, 100.0f, 100.0f, Vector4(1.0f, 0.0f, 0.0f, 1.0f), pSpriteMaterial1);
-    // testSprite1.create(10.0f, 10.0f, 100.0f, 100.0f, Vector4(1.0f, 1.0f, 0.0f, 1.0f));
 
-    Sprite testSprite2;
-    testSprite2.create(20.0f, 20.0f, 80.0f, 80.0f, Vector4(0.0f, 1.0f, 0.0f, 1.0f), pSpriteMaterial1);
-
-    Sprite testSprite3;
-    testSprite3.create(30.0f, 30.0f, 60.0f, 60.0f, Vector4(0.0f, 0.0f, 1.0f, 1.0f), pSpriteMaterial1);
+    Sprite HudTestSprite;
+    HudTestSprite.setMaterial(pSpriteMaterial1);
+    HudTestSprite.addRect(10.0f, 10.0f, 100.0f, 100.0f, Vector4(1.0f, 0.0f, 0.0f, 1.0f));
+    HudTestSprite.addRect(20.0f, 20.0f, 80.0f, 80.0f, Vector4(0.0f, 1.0f, 0.0f, 1.0f));
+    HudTestSprite.addRect(30.0f, 30.0f, 60.0f, 60.0f, Vector4(0.0f, 0.0f, 1.0f, 1.0f));
+    HudTestSprite.addTriangle(30.0f, 30.0f, 60.0f, 60.0f, Vector4(1.0f, 0.0f, 1.0f, 1.0f));
 
     while (g_client.window.shouldClose()) {
         g_client.window.update();
@@ -290,16 +288,9 @@ int main(int argc, char **argv)
         if (!minimized) {
             gl_drawframe(screen->w, screen->h, fps < lowfps ? fps / lowfps : (fps > highfps ? fps / highfps : 1.0f), fps);
         }
-        // if (frames > 3 && !minimized) {
-        //     // if (frames > 4)
-        //     //     SDL_GL_SwapBuffers();
-        //     // hudonlyf("test!!!!!");
-        // }
 
         render2d.begin();
-        render2d.submitSprite(testSprite1, Transform());
-        render2d.submitSprite(testSprite2, Transform());
-        render2d.submitSprite(testSprite3, Transform());
+        render2d.submitMesh(HudTestSprite.getMesh(), pSpriteMaterial1);
         render2d.end();
         render2d.flush();
         

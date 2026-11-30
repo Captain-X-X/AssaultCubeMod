@@ -1,6 +1,6 @@
 #include "hudgun.h"
 #include "renderer/render_hud.h"
-#include "renderer/render_model.h"
+#include "renderer/render3D/ModelRender.h"
 
 VARP(nosway, 0, 0, 1);
 VARP(swayspeeddiv, 1, 105, 1000);

@@ -6,7 +6,7 @@
 #include "renderer/texture.h"
 #include "renderer/render_particles.h"
 #include "renderer/render_text.h"
-#include "renderer/render_model.h"
+#include "renderer/render3D/ModelRender.h"
 #include "renderer/render_hud.h"
 #include "renderer/rendergl.h"
 #include "renderer/world_light.h"

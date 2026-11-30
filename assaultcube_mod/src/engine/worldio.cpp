@@ -4,7 +4,7 @@
 #include "worldio.h"
 #include "renderer/water.h"
 #include "renderer/world_light.h"
-#include "renderer/render_model.h"
+#include "renderer/render3D/ModelRender.h"
 #include "renderer/render_hud.h"
 #include "renderer/rendergl.h"
 #include "client/clientgame.h"

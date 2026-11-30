@@ -3,7 +3,7 @@
 #include "cube.h"
 #include "shadow.h"
 #include "entities.h"
-#include "render_model.h"
+#include "render3D/ModelRender.h"
 
 VARP(stencilshadow, 0, 40, 100);
 

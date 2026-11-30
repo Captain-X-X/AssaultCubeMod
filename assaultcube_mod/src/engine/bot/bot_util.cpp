@@ -14,7 +14,7 @@
 #include "bot.h"
 #include "physics.h"
 #include "entities.h"
-#include "renderer/render_model.h"
+#include "renderer/render3D/ModelRender.h"
 
 // Function code by PMB - Begin
 
