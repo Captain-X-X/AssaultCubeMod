@@ -182,7 +182,7 @@ void Texture::scaleTexture()
 Texture::Texture()
     : m_id(0), m_preset(false)
 {
-
+    m_id = 0;
 }
 
 Texture::~Texture()
@@ -312,10 +312,10 @@ bool Texture::isPreset() const
     return m_preset;
 }
 
-unsigned int Texture::getId() const
-{
-    return m_id;
-}
+// unsigned int Texture::getId() const
+// {
+//     return m_id;
+// }
 
 const std::string& Texture::getFileName() const
 {

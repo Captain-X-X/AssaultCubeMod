@@ -296,8 +296,19 @@ void Mesh::render(animstate &as, anpos &cur, anpos *prev, float ai_t)
 {
     if(!(as.anim&ANIM_NOSKIN))
     {
+        if (!skin) {
+            skin = notexture;
+        }
         GLuint id = tex < 0 ? -tex : skin->getId();
-        if(tex > 0) id = g_TextureMgr.get(tex)->getId();
+        if(tex > 0) {
+            Texture* pTexture = g_TextureMgr.get(tex);
+            if (pTexture) {
+                id = pTexture->getId();
+            }
+            else {
+                id = notexture->getId();
+            }
+        }
         if(id != Model::lasttex)
         {
             glBindTexture(GL_TEXTURE_2D, id);

@@ -44,7 +44,8 @@ public:
     // getters
     bool isValid() const;
     bool isPreset() const;
-    unsigned int getId() const;
+    // unsigned int getId() const;
+    unsigned int getId() { return m_id; };
     int getWidth() const { return m_width; }
     int getHeight() const { return m_height; }
     float getScale() const { return m_scale; }

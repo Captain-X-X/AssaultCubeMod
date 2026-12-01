@@ -15,3 +15,4 @@
 build/
 assaultcube_mod/bin/bin_unix/native_client
 assaultcube_mod/bin/bin_unix/native_server
+shadows.*
