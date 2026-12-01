@@ -1,5 +1,5 @@
 // rendergl.cpp: core opengl rendering stuff
-
+#include "pch.h"
 #include "cube.h"
 #include "rendergl.h"
 #include "render_hud.h"
@@ -1215,7 +1215,9 @@ void preload_mapmodels(bool trydl)
 {
     loopv(ents) {
         entity &e = ents[i];
-        if(e.type!=MAPMODEL || !mapmodels.inrange(e.attr2)) continue;
+        if (e.type!=MAPMODEL || g_ModelMgr.getModelByIndex(e.attr2) == nullptr) {
+            continue;
+        }
         loadmodel(NULL, e.attr2, trydl);
         if(e.attr4) {
             g_TextureMgr.getDelayedLoadTexture(e.attr4);

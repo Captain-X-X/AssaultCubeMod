@@ -203,21 +203,6 @@ ModelMD2::~ModelMD2()
 
 }
 
-void ModelMD2::rendershadow(int anim, int varseed, float speed, int basetime, const vec3_t &o, float yaw, modelattach *a)
-{
-    getParts()[0]->rendershadow(anim, varseed, speed, basetime, o, yaw);
-    if(a) {
-        for(int i = 0; a[i].tag; i++) {
-            Model* m = a[i].pModel;
-            if(!m) {
-                continue;
-            }
-            ModelPart* p = m->getParts()[0];
-            p->rendershadow(anim, varseed, speed, basetime, o, yaw);
-        }
-    }
-}
-
 bool ModelMD2::load()
 {
     if(m_loaded) {

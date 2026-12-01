@@ -77,6 +77,7 @@ enum class ModelTypes_t : unsigned char {
     MDL_MD2,
     MDL_MD3,
 };
+
 class Model
 {
 protected:
@@ -111,7 +112,7 @@ public:
     virtual void setskin(int tex = 0);
     
     virtual void genshadows(float height, float rad);
-    virtual void rendershadow(int anim, int varseed, float speed, int basetime, const Vector3& o, float yaw, modelattach *a = NULL) {}
+    virtual void rendershadow(int anim, int varseed, float speed, int basetime, const Vector3& o, float yaw, modelattach *a = NULL);
     virtual bool hasshadows();
     
     virtual void startrender();
@@ -130,15 +131,24 @@ public:
     std::vector<ModelPart*>& getParts();
 };
 
-struct mapmodelinfo { 
+struct MapModelInfo_S
+{ 
     int rad, h, zoff; 
     string name; 
     Model* m; 
 };
 
+/*
+* ==========
+* manage raw model ptrs
+* ==========
+*/
 class ModelManager 
 {
 private:
+    std::vector<Model*> m_models;
+    std::vector<MapModelInfo_S> m_mapModelInfo;
+    std::unordered_map<std::string, size_t> m_modelIndexs;
 
 public:
     ModelManager();
@@ -147,8 +157,27 @@ public:
     void initilize();
     void shutdown();
 
-    void addModel(const Model& mdl);
+    // create an empty placeholder for loading models (name should be overwritten within model class)
+    Model* addModel();
+    Model* addModel(const std::string& name, ModelTypes_t type);
+
+    // !!!!!!!!MAKE SURE THE PTR IS ACTUAL HEAP OR WONT GO OUT OF SCOPE!!!!!!!!
+    Model* addModel(Model* pMdl);
+
+    // add ref and return ptr to the ACTUAL heap mdl
+    Model* addModel(const Model& mdl);
+
+    Model* getModelByName(const std::string& name);
+    Model* getModelByIndex(int ind);
+
+    void cleanupModels();
+
+    // map models
+    void addMapModelInfo(const MapModelInfo_S& mminfo);
+    MapModelInfo_S* getMapModelInfoByIndex(int ind);
+    void resetMapModelInfo() { m_mapModelInfo.clear(); }
 };
+extern ModelManager g_ModelMgr;
 
 /*
 * ==========
@@ -183,13 +212,10 @@ void mdltrans(float *x, float *y, float *z);
 void mdlshadowdist(int *dist);
 void mdlcachelimit(int *limit);
 
-extern vector<mapmodelinfo> mapmodels;
-
 void mapmodel(int *rad, int *h, int *zoff, char *snap, char *name);
 void mapmodelreset();
-mapmodelinfo &getmminfo(int i);
+MapModelInfo_S* GetMapModelInfo(int i);
 
-extern hashtable<const char*, Model*> mdllookup;
 extern Model* nomodel ;
 Model* loadmodel(const char *name, int i = -1, bool trydl = false);
 void cleanupmodels();

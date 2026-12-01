@@ -187,15 +187,13 @@ ModelMD3::~ModelMD3()
 
 }
 
-void ModelMD3::rendershadow(int anim, int varseed, float speed, int basetime, const vec3_t &o, float yaw, modelattach *a)
-{
-    if(m_parts.size()>1) return;
-    m_parts[0]->rendershadow(anim, varseed, speed, basetime, o, yaw);
-}
-
 bool ModelMD3::load()
 {
-    if(m_loaded) return true;
+    if (m_loaded) {
+        return true;
+    }
+
+    //
     formatstring(md3dir)("bin_unix/data/packages/models/%s", getName().c_str());
 
     const char *pname = parentdir(getName().c_str());
@@ -238,18 +236,27 @@ bool ModelMD3::load()
     if(shadowdist) calcneighbors();
     calcbbs();
     m_loaded = true;
+    printf("loaded model: %s\n", getName().c_str());
     return true;
 }
 
 void md3load(char *model)
 {
-    if(!loadingmd3) { conoutf("not loading an md3"); return; };
+    if (!loadingmd3) { 
+        conoutf("not loading an md3"); 
+        return; 
+    };
+    
     defformatstring(filename)("%s/%s", md3dir, model);
+    
     MD3Part& mdl = *new MD3Part();
     loadingmd3->getParts().push_back(&mdl);
     mdl.model = loadingmd3;
     mdl.index = loadingmd3->getParts().size()-1;
-    if(!mdl.load(path(filename))) conoutf("could not load %s", filename); // ignore failure
+    if (!mdl.load(path(filename))) {
+        conoutf("could not load %s", filename); // ignore failure
+    }
+    printf("md3 load command:\n %s\n", model);
 }
 
 void md3skin(char *objname, char *skin)

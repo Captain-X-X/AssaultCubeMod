@@ -61,6 +61,7 @@ ModelPart::~ModelPart()
         glDeleteTextures(numframes, &m_shadows[0]);
     }
     // DELETEA(shadows);
+    // printf("model deleted!\n");
 }
 
 void ModelPart::cleanup()
@@ -694,6 +695,7 @@ Model::~Model()
     for (size_t i = 0; i < m_parts.size(); i++) {
         delete m_parts[i];
     }
+    printf("model: %s -deleted!\n", m_name.c_str());
 }
 
 void Model::cleanup()
@@ -828,6 +830,27 @@ void Model::genshadows(float height, float rad)
     m_parts[0]->genshadows(height, rad);
 }
 
+void Model::rendershadow(int anim, int varseed, float speed, int basetime, const vec3_t &o, float yaw, modelattach *a)
+{
+    if(m_parts.size()>1) {
+        return;
+    }
+    m_parts[0]->rendershadow(anim, varseed, speed, basetime, o, yaw);
+
+    if (m_type == ModelTypes_t::MDL_MD2){
+        if(a) {
+            for(int i = 0; a[i].tag; i++) {
+                Model* m = a[i].pModel;
+                if(!m) {
+                    continue;
+                }
+                ModelPart* p = m->getParts()[0];
+                p->rendershadow(anim, varseed, speed, basetime, o, yaw);
+            }
+        }
+    }
+}
+
 bool Model::hasshadows()
 {
     return m_parts.size() == 1 && m_parts[0]->m_shadows.empty() == false;
@@ -895,6 +918,123 @@ std::vector<ModelPart*>& Model::getParts()
 { 
     return m_parts; 
 };
+
+/*
+* ==========
+* manage raw model ptrs
+* ==========
+*/
+ModelManager g_ModelMgr;
+
+ModelManager::ModelManager()
+{
+
+}
+
+ModelManager::~ModelManager()
+{
+    for (size_t i = 0; i < m_models.size(); i++) {
+        if (m_models[i] == nullptr) {
+            continue;
+        }
+        delete m_models[i];
+    }
+}
+
+/*
+* ==========
+* when new resource system is made this will get a list of models to preload and list of
+*   model file names to store for quick ref
+* ==========
+*/
+void ModelManager::initilize()
+{
+    m_models.reserve(1);
+}
+
+void ModelManager::shutdown()
+{
+    for (size_t i = 0; i < m_models.size(); i++) {
+        if (m_models[i] == nullptr) {
+            continue;
+        }
+        delete m_models[i];
+    }
+    std::vector<Model*> emptyModelsVector;
+    m_models.swap(emptyModelsVector);
+    m_modelIndexs.clear();
+}
+
+Model* ModelManager::addModel()
+{
+    m_models.push_back(new Model());
+    return m_models.back();
+}
+
+Model* ModelManager::addModel(const std::string& name, ModelTypes_t type)
+{
+    // if (name.empty()) {
+    // }
+    m_models.push_back(new Model(name.c_str(), type));
+}
+
+Model* ModelManager::addModel(const Model& mdl)
+{
+    if (mdl.getName().empty()) {
+        return nullptr;
+    }
+    m_models.push_back(new Model(mdl));
+    return m_models.back();
+}
+
+Model* ModelManager::addModel(Model* pMdl)
+{
+    if (pMdl == nullptr) {
+        return nullptr;
+    }
+    m_models.push_back(pMdl);
+    return pMdl;
+}
+
+Model* ModelManager::getModelByName(const std::string& name)
+{
+    for (size_t i = 0; i < m_models.size(); i++) {
+        if (m_models[i]->getName() == name) {
+            return m_models[i];
+        }
+    }
+    return nullptr;
+}
+
+Model* ModelManager::getModelByIndex(int ind)
+{
+    if ((int)m_models.size() < ind) {
+        return nullptr;
+    }
+    return m_models[ind];
+}
+
+void ModelManager::cleanupModels()
+{
+    for (size_t i = 0; i < m_models.size(); i++) {
+        if (m_models[i] != nullptr) {
+            m_models[i]->cleanup();
+        }
+    }
+}
+
+void ModelManager::addMapModelInfo(const MapModelInfo_S& mminfo)
+{
+    m_mapModelInfo.push_back(mminfo);
+}
+
+MapModelInfo_S* ModelManager::getMapModelInfoByIndex(int ind)
+{
+    if ((int)m_mapModelInfo.size() < ind) {
+        return nullptr;
+    }
+    return &m_mapModelInfo[ind];
+}
 
 /*
 * ==========
@@ -968,92 +1108,142 @@ void mdlcachelimit(int *limit)
 }
 COMMAND(mdlcachelimit, "i");
 
-vector<mapmodelinfo> mapmodels;
-
 void mapmodel(int *rad, int *h, int *zoff, char *snap, char *name)
 {
-    mapmodelinfo& mmi = mapmodels.add();
+    MapModelInfo_S mmi;
     mmi.rad = *rad;
     mmi.h = *h;
     mmi.zoff = *zoff;
     mmi.m = NULL;
     formatstring(mmi.name)("mapmodels/%s", name);
+    g_ModelMgr.addMapModelInfo(mmi);
 }
 COMMAND(mapmodel, "iiiss");
 
 void mapmodelreset()
 {
     if (execcontext==IEXC_MAPCFG) {
-        mapmodels.shrink(0);
+        g_ModelMgr.resetMapModelInfo();
     }
 }
 COMMAND(mapmodelreset, "");
 
-mapmodelinfo &getmminfo(int i) 
-{ 
-    return mapmodels.inrange(i) ? mapmodels[i] : *(mapmodelinfo *)0; 
+MapModelInfo_S* GetMapModelInfo(int i) 
+{
+    return g_ModelMgr.getMapModelInfoByIndex(i); 
 }
 
-hashtable<const char *, Model* > mdllookup;
+// hashtable<const char *, Model* > mdllookup;
 Model* nomodel = NULL;
 
 Model* loadmodel(const char *name, int i, bool trydl)
 {
+    //
     if(!name) {
-        if(!mapmodels.inrange(i)) {
+        MapModelInfo_S* mmi = g_ModelMgr.getMapModelInfoByIndex(i);
+        if(mmi == nullptr) {
             return NULL;
         }
 
-        mapmodelinfo& mmi = mapmodels[i];
-        if(mmi.m) {
-            return mmi.m;
+        if(mmi->m) {
+            return mmi->m;
         }
-        name = mmi.name;
+        name = mmi->name;
     }
-    Model* *mm = mdllookup.access(name);
-    Model* m;
-    if(mm) {
-        m = *mm;
+    
+    Model* pModel = g_ModelMgr.getModelByName(name);
+    if (pModel != nullptr) {
+        return pModel;
+    }
+
+    // when there is some actual resource manager this will change!!!!!!
+    ModelMD2* md2Mdl = nullptr;
+    ModelMD3* md3Mdl = nullptr;
+
+    md2Mdl = new ModelMD2(name);
+    loadingmodel = md2Mdl;
+    if (md2Mdl->load()) {
+        pModel = g_ModelMgr.addModel(md2Mdl);
+        printf("loaded MD2 model: %s!\n", name);
     }
     else {
-        pushscontext(IEXC_MDLCFG);
-        m = new ModelMD2(name);
-        loadingmodel = m;
-        if(!m->load()) {
-            delete m;
-            m = new ModelMD3(name);
-            loadingmodel = m;
-            if(!m->load()) {
-                delete m;
-                loadingmodel = NULL;
-                mdllookup.access(newstring(name), nomodel);
-                conoutf("\f3failed to load model %s", name);
-            }
+        delete md2Mdl;
+        md3Mdl = new ModelMD3(name);
+        loadingmodel = md3Mdl;
+        if (md3Mdl->load()) {
+            pModel = g_ModelMgr.addModel(md3Mdl);
+            printf("loaded MD3 model: %s!\n", name);
         }
-        popscontext();
-        if(!loadingmodel) {
-            if(!trydl) {
-                conoutf(_("failed to load model %s"), name);
-                if(!nomodel) nomodel = new ModelMD2("nomodel");
-                m = nomodel;
-                mdllookup.access(newstring(name), m);
-            }
+        else {
+            delete md3Mdl;
         }
-        else mdllookup.access(m->getName().c_str(), m);
-        loadingmodel = NULL;
     }
-    if(m == nomodel) {
-        return NULL;
+    
+    loadingmodel = NULL;
+
+    if (pModel == nullptr) {
+        printf("failed to load model: %s\n", name);
+        return nomodel;
     }
-    if(mapmodels.inrange(i) && !mapmodels[i].m) {
-        mapmodels[i].m = m;
-    }
-    return m;
+    return pModel;
+    
+    // //
+    // if(!name) {
+    //     if(!mapmodels.inrange(i)) {
+    //         return NULL;
+    //     }
+
+    //     mapmodelinfo& mmi = mapmodels[i];
+    //     if(mmi.m) {
+    //         return mmi.m;
+    //     }
+    //     name = mmi.name;
+    // }
+    // Model* *mm = mdllookup.access(name);
+    // Model* m;
+    // if(mm) {
+    //     m = *mm;
+    // }
+    // else {
+    //     pushscontext(IEXC_MDLCFG);
+    //     m = new ModelMD2(name);
+    //     loadingmodel = m;
+    //     if(!m->load()) {
+    //         delete m;
+    //         m = new ModelMD3(name);
+    //         loadingmodel = m;
+    //         if(!m->load()) {
+    //             delete m;
+    //             loadingmodel = NULL;
+    //             mdllookup.access(newstring(name), nomodel);
+    //             conoutf("\f3failed to load model %s", name);
+    //         }
+    //     }
+    //     popscontext();
+    //     if(!loadingmodel) {
+    //         if(!trydl) {
+    //             conoutf(_("failed to load model %s"), name);
+    //             if(!nomodel) nomodel = new ModelMD2("nomodel");
+    //             m = nomodel;
+    //             mdllookup.access(newstring(name), m);
+    //         }
+    //     }
+    //     else mdllookup.access(m->getName().c_str(), m);
+    //     loadingmodel = NULL;
+    // }
+    // if(m == nomodel) {
+    //     return NULL;
+    // }
+    // if(mapmodels.inrange(i) && !mapmodels[i].m) {
+    //     mapmodels[i].m = m;
+    // }
+    // return m;
 }
 
 void cleanupmodels()
 {
-    enumerate(mdllookup, Model* , m, m->cleanup());
+    // enumerate(mdllookup, Model* , m, m->cleanup());
+    g_ModelMgr.cleanupModels();
 }
 
 int findanim(const char *name)

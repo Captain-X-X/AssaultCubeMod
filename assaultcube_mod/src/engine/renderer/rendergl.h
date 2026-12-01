@@ -2,22 +2,6 @@
 #define RENDERGL_H
 #include "cube.h"
 
-// struct color
-// {
-//     float r, g, b, alpha;
-    
-//     color()
-//     {
-
-//     }
-    
-//     color(float r, float g, float b, float a = 1.0f) 
-//         : r(r), g(g), b(b), alpha(a) 
-//     {
-
-//     }
-// };
-
 extern bool hasTE, hasMT, hasMDA, hasDRE, hasstencil, hasST2, hasSTW, hasSTS, hasAF;
 extern float cursordepth;
 extern Matrix4 mvmatrix, projmatrix, mvpmatrix, invmvmatrix, invmvpmatrix;

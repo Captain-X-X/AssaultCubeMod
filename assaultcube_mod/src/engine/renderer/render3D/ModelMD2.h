@@ -16,7 +16,6 @@ public:
     ModelMD2(const char *name);
     ~ModelMD2();
 
-    void rendershadow(int anim, int varseed, float speed, int basetime, const vec3_t &o, float yaw, modelattach *a);
     bool load();
 };
 
