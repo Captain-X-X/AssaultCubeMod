@@ -8,7 +8,7 @@
 * 
 * ==========
 */
-struct batchedmodel
+struct BatchedModel
 {
     Vector3 o;
     int anim, varseed, tex;
@@ -19,16 +19,16 @@ struct batchedmodel
     float scale;
 };
 
-struct modelbatch
+struct ModelBatch
 {
     Model* m;
-    vector<batchedmodel> batched;
+    vector<BatchedModel> batched;
 };
 
-struct translucentmodel
+struct TranslucentModel
 {
     Model* m;
-    batchedmodel *batched;
+    BatchedModel *batched;
     float dist;
 };
 
@@ -37,14 +37,22 @@ struct translucentmodel
 * 
 * ==========
 */
-void rendermodel(const char *mdl, int anim, int tex, float rad, const Vector3& o, float yaw, float pitch, float speed = 0, int basetime = 0, playerent *d = NULL, modelattach *a = NULL, float scale = 1.0f);
-void startmodelbatches();
-batchedmodel& addbatchedmodel(Model* m);
-static int sortbatchedmodels(const batchedmodel *x, const batchedmodel *y);
-static int sorttranslucentmodels(const translucentmodel *x, const translucentmodel *y);
-void renderbatchedmodel(Model* m, batchedmodel &b);
-void renderbatchedmodelshadow(Model* m, batchedmodel &b);
-void endmodelbatches(bool flush = true);
-void clearmodelbatches();
+class ModelRender
+{
+private:
+    std::vector<ModelBatch*> m_batches;
+    std::vector<modelattach> m_modelattached;
+    int m_numBatches;
+
+public:
+    void startModelBatches();
+    BatchedModel& addBatchedModel(Model* m);
+    void renderBatchedModel(Model* m, BatchedModel &b);
+    void renderBatchedModelShadow(Model* m, BatchedModel &b);
+    void endModelBatches(bool flush = true);
+    void clearModelBatches();
+    void renderModel(const char *mdl, int anim, int tex, float rad, const Vector3& o, float yaw, float pitch, float speed = 0, int basetime = 0, playerent *d = NULL, modelattach *a = NULL, float scale = 1.0f);
+};
+extern ModelRender g_ModelRender;
 
 #endif

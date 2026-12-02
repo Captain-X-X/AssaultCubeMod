@@ -1069,27 +1069,27 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
 
     xtraverts = 0;
 
-    startmodelbatches();
+    g_ModelRender.startModelBatches();
     rendermapmodels();
-    endmodelbatches();
+    g_ModelRender.endModelBatches();
 
     if (stencilshadow && hasstencil && stencilbits >= 8) {
         drawstencilshadows();
     }
 
-    startmodelbatches();
+    g_ModelRender.startModelBatches();
     renderentities();
-    endmodelbatches();
+    g_ModelRender.endModelBatches();
 
     readdepth(w, h, worldpos);
 
-    startmodelbatches();
+    g_ModelRender.startModelBatches();
     renderclients();
-    endmodelbatches();
+    g_ModelRender.endModelBatches();
 
-    startmodelbatches();
+    g_ModelRender.startModelBatches();
     renderbounceents();
-    endmodelbatches();
+    g_ModelRender.endModelBatches();
 
     // Added by Rick: Need todo here because of drawing the waypoints
     WaypointClass.Think();
@@ -1337,7 +1337,7 @@ void renderclient(playerent *d, const char *mdlname, const char *vwepname, int t
         anim |= ANIM_TRANSLUCENT; // see through followed player
         if(stenciling) return;
     }
-    rendermodel(mdlname, anim|ANIM_DYNALLOC, tex, 1.5f, o, d->yaw+90, d->pitch/4, speed, basetime, d, a);
+    g_ModelRender.renderModel(mdlname, anim|ANIM_DYNALLOC, tex, 1.5f, o, d->yaw+90, d->pitch/4, speed, basetime, d, a);
     if(!stenciling && !reflecting && !refracting)
     {
         if(isteam(player1->team, d->team)) renderaboveheadicon(d);

@@ -7,43 +7,40 @@
 VARP(dynshadow, 0, 40, 100);
 VARP(dynshadowdecay, 0, 1000, 3000);
 
-static std::vector<modelbatch*> batches;
-static std::vector<modelattach> modelattached;
-int numbatches = -1;
-
-void startmodelbatches()
+ModelRender g_ModelRender;
+void ModelRender::startModelBatches()
 {
-    numbatches = 0;
-    modelattached.clear();
+    m_numBatches = 0;
+    m_modelattached.clear();
 }
 
-batchedmodel& addbatchedmodel(Model* m)
+BatchedModel& ModelRender::addBatchedModel(Model* m)
 {
-    modelbatch *b = NULL;
-    if(m->batch >= 0 && m->batch<numbatches && batches[m->batch]->m == m) {
-        b = batches[m->batch];
+    ModelBatch *b = NULL;
+    if(m->batch >= 0 && m->batch<m_numBatches && m_batches[m->batch]->m == m) {
+        b = m_batches[m->batch];
     }
     else {
-        if (numbatches < batches.size()) {
-            b = batches[numbatches];
+        if (m_numBatches < m_batches.size()) {
+            b = m_batches[m_numBatches];
             b->batched.setsize(0);
         }
         else {
-            b = new modelbatch(); // mem leakKKK?!?!?!?!?!
-            batches.push_back(b);
+            b = new ModelBatch(); // mem leakKKK?!?!?!?!?!
+            m_batches.push_back(b);
             // printf("new mdl batch!\n");
         }
         b->m = m;
-        m->batch = numbatches++;
+        m->batch = m_numBatches++;
     }
     return b->batched.add();
 }
 
-void renderbatchedmodel(Model* m, batchedmodel &b)
+void ModelRender::renderBatchedModel(Model* m, BatchedModel &b)
 {
     modelattach *a = NULL;
     if(b.attached>=0) {
-        a = &modelattached[b.attached];
+        a = &m_modelattached[b.attached];
     }
 
     if(stenciling) {
@@ -84,7 +81,7 @@ void renderbatchedmodel(Model* m, batchedmodel &b)
     }
 }
 
-void renderbatchedmodelshadow(Model* m, batchedmodel &b)
+void ModelRender::renderBatchedModelShadow(Model* m, BatchedModel &b)
 {
     int x = (int)b.o.x, y = (int)b.o.y;
     if(OUTBORD(x, y)) {
@@ -101,7 +98,7 @@ void renderbatchedmodelshadow(Model* m, batchedmodel &b)
     center.z += 0.1f;
     modelattach *a = NULL;
     if (b.attached>=0) {
-        a = &modelattached[b.attached];
+        a = &m_modelattached[b.attached];
     }
 
     float intensity = dynshadow/100.0f;
@@ -117,30 +114,30 @@ void renderbatchedmodelshadow(Model* m, batchedmodel &b)
     m->rendershadow(b.anim, b.varseed, b.speed, b.basetime, dynshadowquad ? center : b.o, b.yaw, a);
 }
 
-static int sortbatchedmodels(const batchedmodel *x, const batchedmodel *y)
+static int sortbatchedmodels(const BatchedModel *x, const BatchedModel *y)
 {
     if(x->tex < y->tex) return -1;
     if(x->tex > y->tex) return 1;
     return 0;
 }
 
-static int sorttranslucentmodels(const translucentmodel *x, const translucentmodel *y)
+static int sorttranslucentmodels(const TranslucentModel *x, const TranslucentModel *y)
 {
     if(x->dist > y->dist) return -1;
     if(x->dist < y->dist) return 1;
     return 0;
 }
 
-void clearmodelbatches()
+void ModelRender::clearModelBatches()
 {
-    numbatches = -1;
+    m_numBatches = -1;
 }
 
-void endmodelbatches(bool flush)
+void ModelRender::endModelBatches(bool flush)
 {
-    vector<translucentmodel> translucent;
-    for (int i = 0; i < numbatches; i++) {
-        modelbatch &b = *batches[i];
+    vector<TranslucentModel> translucent;
+    for (int i = 0; i < m_numBatches; i++) {
+        ModelBatch &b = *m_batches[i];
         if(b.batched.empty()) {
             continue;
         }
@@ -154,23 +151,23 @@ void endmodelbatches(bool flush)
 
         b.m->startrender();
         loopvj(b.batched) {
-            batchedmodel &bm = b.batched[j];
+            BatchedModel &bm = b.batched[j];
             if(bm.anim&ANIM_TRANSLUCENT) {
-                translucentmodel &tm = translucent.add();
+                TranslucentModel &tm = translucent.add();
                 tm.m = b.m;
                 tm.batched = &bm;
                 tm.dist = camera1->o.dist(bm.o);
                 continue;
             }
-            renderbatchedmodel(b.m, bm);
+            renderBatchedModel(b.m, bm);
         }
         if(dynshadow && b.m->hasshadows() && (!reflecting || refracting) && (!stencilshadow || !hasstencil || stencilbits < 8)) {
             loopvj(b.batched) {
-                batchedmodel &bm = b.batched[j];
+                BatchedModel &bm = b.batched[j];
                 if (bm.anim & ANIM_TRANSLUCENT) {
                     continue;
                 }
-                renderbatchedmodelshadow(b.m, bm);
+                renderBatchedModelShadow(b.m, bm);
             }
         }
         b.m->endrender();
@@ -179,22 +176,21 @@ void endmodelbatches(bool flush)
         translucent.sort(sorttranslucentmodels);
         Model* lastmodel = NULL;
         loopv(translucent) {
-            translucentmodel &tm = translucent[i];
+            TranslucentModel &tm = translucent[i];
             if(lastmodel!=tm.m) {
                 if(lastmodel) lastmodel->endrender();
                 (lastmodel = tm.m)->startrender();
             }
-            renderbatchedmodel(tm.m, *tm.batched);
+            renderBatchedModel(tm.m, *tm.batched);
         }
         if(lastmodel) lastmodel->endrender();
     }
-    if(flush) clearmodelbatches();
+    if(flush) clearModelBatches();
 }
 
-void rendermodel(const char *mdl, int anim, int tex, float rad, const Vector3& o, float yaw, float pitch, float speed, int basetime, playerent *d, modelattach *a, float scale)
+void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, const Vector3& o, float yaw, float pitch, float speed, int basetime, playerent *d, modelattach *a, float scale)
 {
-    if(popdeadplayers && d && a)
-    {
+    if(popdeadplayers && d && a) {
         int acv = anim&ANIM_INDEX;
         if( acv == ANIM_DECAY || acv == ANIM_LYING_DEAD || acv == ANIM_CROUCH_DEATH || acv == ANIM_DEATH ) return;
     }
@@ -230,8 +226,8 @@ void rendermodel(const char *mdl, int anim, int tex, float rad, const Vector3& o
         }
     }
 
-    if(numbatches>=0 && !dbgmbatch) {
-        batchedmodel &b = addbatchedmodel(m);
+    if(m_numBatches>=0 && !dbgmbatch) {
+        BatchedModel &b = addBatchedModel(m);
         b.o = o;
         b.anim = anim;
         b.varseed = varseed;
@@ -241,10 +237,10 @@ void rendermodel(const char *mdl, int anim, int tex, float rad, const Vector3& o
         b.speed = speed;
         b.basetime = basetime;
         b.d = d;
-        b.attached = a ? modelattached.size() : -1;
+        b.attached = a ? m_modelattached.size() : -1;
         if(a) {
             for(int i = 0;; i++) {
-                modelattached.push_back(a[i]);
+                m_modelattached.push_back(a[i]);
                 if(!a[i].tag) {
                     break;
                 }

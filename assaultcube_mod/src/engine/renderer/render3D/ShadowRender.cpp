@@ -358,12 +358,12 @@ void drawstencilshadows()
             glStencilOpSeparate(GL_FRONT, GL_KEEP, GL_KEEP, hasSTW ? GL_DECR_WRAP_EXT : GL_DECR);
         }
 
-        startmodelbatches();
+        g_ModelRender.startModelBatches();
         rendermapmodels();
         renderentities();
         renderclients();
         renderbounceents();
-        endmodelbatches();
+        g_ModelRender.endModelBatches();
 
         if(hasST2) glDisable(GL_STENCIL_TEST_TWO_SIDE_EXT);
         glEnable(GL_CULL_FACE);
@@ -373,12 +373,12 @@ void drawstencilshadows()
         glStencilFunc(GL_ALWAYS, 0, ~0U);
         glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 
-        startmodelbatches();
+        g_ModelRender.startModelBatches();
         rendermapmodels();
         renderentities();
         renderclients();
         renderbounceents();
-        endmodelbatches(false);
+        g_ModelRender.endModelBatches(false);
 
         if(shadowcasters)
         {
@@ -388,11 +388,11 @@ void drawstencilshadows()
             glStencilOp(GL_KEEP, GL_KEEP, GL_DECR);
             glCullFace(GL_BACK);
 
-            endmodelbatches(true);
+            g_ModelRender.endModelBatches(true);
 
             glCullFace(GL_FRONT);
         }
-        else clearmodelbatches();
+        else g_ModelRender.clearModelBatches();
     }
 
     stenciling = 0;
