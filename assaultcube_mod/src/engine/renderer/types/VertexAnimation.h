@@ -113,10 +113,10 @@ struct tag
     }
 };
 
-class ModelPart;
+// class ModelPart;
 struct linkedpart
 {
-    ModelPart* p;
+    class Mesh* p;
     particleemitter *emitter;
     vec3_t *pos;
 

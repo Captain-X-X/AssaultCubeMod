@@ -122,7 +122,7 @@ int main(int argc, char **argv)
         fatal("could not find core textures (hint: run AssaultCube from the parent of the bin directory)");
     }
 
-    nomodel = loadmodel("misc/gib01", -1); // FIXME: need actual placeholder model
+    nomodel = LoadModel("misc/gib01", -1); // FIXME: need actual placeholder model
     if (!notexture) {
         fatal("could not find core models");
     }

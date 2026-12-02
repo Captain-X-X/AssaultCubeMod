@@ -16,7 +16,9 @@
 * predef
 * ==========
 */
-class ModelPart;
+class Model;
+struct modelattach;
+class dynent;
 
 /*
 * ==========
@@ -66,24 +68,37 @@ class Mesh
 {
 public:
     char* name;
-    ModelPart* owner;
-    std::vector<Vector3>    m_verts;
-    std::vector<Vector2>    m_uvs;
-    std::vector<aabb_s>     m_aabbs;
-    std::vector<ushort>     m_shareverts;
-    std::vector<tri>        m_tris;
-    std::vector<ushort>     m_dynidx;
-    std::vector<drawcall>   m_dyndraws;
+    char* filename;
+
+    // ModelPart* owner;
+    Model* owner;
+
+    std::vector<Vector3>        m_verts;
+    std::vector<Vector2>        m_uvs;
+    std::vector<aabb_s>         m_aabbs;
+    std::vector<ushort>         m_shareverts;
+    std::vector<tri>            m_tris;
+    std::vector<ushort>         m_dynidx;
+    std::vector<drawcall>       m_dyndraws;
+    std::vector<linkedpart>     m_links;
+    std::vector<tag>            m_tags;
+    std::vector<GLuint>         m_shadows;
+    std::vector<std::vector<animinfo>> m_anims;
+
+    int index;
     int numverts;
     int numtris;
-
+    int numframes;
+    int numtags;
+    float shadowrad;
+    
     Texture* skin;
     int tex;
-
+    
     ModelCacheList<dyncacheentry> dyncache;
     ModelCacheList<shadowcacheentry> shadowcache;
     ModelCacheList<lightcacheentry> lightcache;
-
+    
     GLuint statlist;
     int statlen;
 
@@ -104,6 +119,35 @@ public:
     float calcradius();
     void calcneighbors();
     void calcbbs();
+
+    bool link(Mesh* pLink, const char* tag, Vector3* pos = NULL);
+    bool gentag(const char *name, int *verts, int numverts, Mesh* m = NULL);
+    bool addemitter(const char *tag, int type, int arg1 = 0, int arg2 = 0);
+    void scaleverts(const float scale, const Vector3& translate);
+    // void genstrips();
+    virtual void getdefaultanim(animstate &as, int anim, int varseed);
+    void gentagmatrix(anpos &cur, anpos *prev, float ai_t, int i, GLfloat *matrix);
+    bool calcanimstate(int anim, int varseed, float speed, int basetime, dynent *d, animstate &as);
+    void render(int anim, int varseed, float speed, int basetime, dynent *d);
+    void setanim(int num, int frame, int range, float speed);
+    virtual void begingenshadow();
+    virtual void endgenshadow();
+    void blurshadow(const uchar *in, uchar *out, uint size);
+    void genshadow(int aasize, int frame, stream *f);
+
+    struct ShadowHeader {
+        ushort size, frames;
+        float height, rad;
+    };
+
+    void genshadows(float height, float rad);
+    bool loadshadows(const char *filename);
+    void rendershadow(int anim, int varseed, float speed, int basetime, const Vector3 &o, float yaw);
+    char *shadowfile();
+
+    //
+    char* getFileName() { return filename; }
+    char* getName() { return name; }
 };
 
 #endif

@@ -44,7 +44,7 @@ struct md2_frame
     char       name[16];
 };
 
-class MD2Part : public ModelPart
+class MD2Part : public Mesh
 {
 public:
     void gentcverts(std::vector<int>& glcommands, std::vector<Vector2>& tcverts, std::vector<ushort> &vindexes, std::vector<tri>& tris)
@@ -109,9 +109,9 @@ public:
 
         numframes = header.numframes;
 
-        m_meshes.push_back(new Mesh);
-        Mesh& m = *m_meshes.back();
-        m.owner = this;
+        // m_meshes.push_back(new Mesh);
+        // Mesh& m = *m_meshes.back();
+        // m.owner = this;
 
         std::vector<int> glCommands;
         glCommands.resize(header.numglcommands);
@@ -124,17 +124,17 @@ public:
         }
 
         std::vector<ushort> vgen;
-        gentcverts(glCommands, m.m_uvs, vgen, m.m_tris);
+        gentcverts(glCommands, m_uvs, vgen, m_tris);
 
-        m.numverts = m.m_uvs.size();
-        m.numtris = m.m_tris.size();
-        m.m_verts.resize(m.numverts * numframes + 1);
+        numverts = m_uvs.size();
+        numtris = m_tris.size();
+        m_verts.resize(numverts * numframes + 1);
 
         std::vector<md2_vertex> tmpverts;
         tmpverts.resize(header.numvertices);
 
         int frame_offset = header.offsetframes;
-        vec3_t* curvert = m.m_verts.data();
+        vec3_t* curvert = m_verts.data();
         for (int i = 0; i < header.numframes; i++) {
             md2_frame frame;
             fileIn.seekg(frame_offset);
@@ -142,7 +142,7 @@ public:
             lilswap((float*)&frame, 6);
 
             fileIn.read((char*)&tmpverts[0], sizeof(md2_vertex) * header.numvertices);
-            for (int j = 0; j < m.numverts; j++) {
+            for (int j = 0; j < numverts; j++) {
                 const md2_vertex &v = tmpverts[vgen[j]];
                 *curvert++ = vec3_t(
                      ( v.vertex[0] * frame.scale[0] + frame.translate[0] ), // X
@@ -210,8 +210,8 @@ bool ModelMD2::load()
     }
     
     MD2Part& mdl = *new MD2Part();
-    m_parts.push_back(&mdl);
-    mdl.model = this;
+    m_meshes.push_back(&mdl);
+    mdl.owner = this;
     mdl.index = 0;
     const char *pname = parentdir(m_name.c_str());
     defformatstring(name1)("bin_unix/data/packages/models/%s/tris.md2", m_name.c_str());
@@ -223,8 +223,8 @@ bool ModelMD2::load()
     }
     Texture* skin;
     loadskin(m_name.c_str(), pname, skin);
-    for (size_t i = 0; i < mdl.m_meshes.size(); i++) { 
-        mdl.m_meshes[i]->skin  = skin;
+    for (size_t i = 0; i < m_meshes.size(); i++) { 
+        m_meshes[i]->skin  = skin;
     }
     if (skin==notexture) {
         conoutf(_("could not load model skin for %s"), name1);
@@ -241,8 +241,8 @@ bool ModelMD2::load()
     neverpersist = false;
     per_idents = true;
     loadingmd2 = 0;
-    for (size_t i = 0; i < m_parts.size(); i++) {
-        m_parts[i]->scaleverts(scale/16.0f, vec3_t(translate.x, -translate.y, translate.z));
+    for (size_t i = 0; i < m_meshes.size(); i++) {
+        m_meshes[i]->scaleverts(scale/16.0f, vec3_t(translate.x, -translate.y, translate.z));
     }
 
     radius = calcradius();
@@ -257,7 +257,7 @@ bool ModelMD2::load()
 
 void md2anim(char *anim, int *frame, int *range, float *speed)
 {
-    if(!loadingmd2 || loadingmd2->getParts().empty()) { 
+    if(!loadingmd2 || loadingmd2->getMeshes().empty()) { 
         conoutf("not loading an md2"); 
         return; 
     }
@@ -267,18 +267,18 @@ void md2anim(char *anim, int *frame, int *range, float *speed)
         conoutf("could not find animation %s", anim); 
         return; 
     }
-    loadingmd2->getParts().back()->setanim(num, *frame, *range, *speed);
+    loadingmd2->getMeshes().back()->setanim(num, *frame, *range, *speed);
 }
 COMMAND(md2anim, "siif");
 
 void md2tag(char *name, char *vert1, char *vert2, char *vert3, char *vert4)
 {
-    if(!loadingmd2 || loadingmd2->getParts().empty()) { 
+    if(!loadingmd2 || loadingmd2->getMeshes().empty()) { 
         conoutf("not loading an md2"); 
         return; 
     }
 
-    ModelPart& mdl = *loadingmd2->getParts().back();
+    Mesh& mdl = *loadingmd2->getMeshes().back();
     int indexes[4] = { -1, -1, -1, -1 }, numverts = 0;
     for (int i = 0; i < 4; i++) {
         char *vert = NULL;
@@ -306,8 +306,8 @@ void md2tag(char *name, char *vert1, char *vert2, char *vert3, char *vert4)
             case 'z':
             case 'Z': axis = 2; break;
             }
-            if(!mdl.m_meshes.empty()) {
-                indexes[i] = mdl.m_meshes[0]->findvert(axis, dir);
+            if(!loadingmd2->getMeshes().empty()) {
+                indexes[i] = loadingmd2->getMeshes()[0]->findvert(axis, dir);
             }
         }
         if(indexes[i] < 0) { 
@@ -325,12 +325,12 @@ COMMAND(md2tag, "sssss");
 
 void md2emit(char *tag, int *type, int *arg1, int *arg2)
 {
-    if(!loadingmd2 || loadingmd2->getParts().empty()) { 
+    if(!loadingmd2 || loadingmd2->getMeshes().empty()) { 
         conoutf("not loading an md2"); 
         return; 
     };
 
-    ModelPart& mdl = *loadingmd2->getParts().back();
+    Mesh& mdl = *loadingmd2->getMeshes().back();
     if (!mdl.addemitter(tag, *type, *arg1, *arg2)) { 
         conoutf("could not find tag %s", tag); 
         return; 

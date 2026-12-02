@@ -400,7 +400,7 @@ Texture* TextureManager::load(const std::string& file, int clamp, bool mipmap, b
     else {
         pTextureFind->load(file, clamp, mipmap, canreduce, scale);
     }
-    printf("[%ld] added texture: %s\n", m_textures.size(), file.c_str());
+    // printf("[%ld] added texture: %s\n", m_textures.size(), file.c_str());
     return m_textures.back().get();
 }
 

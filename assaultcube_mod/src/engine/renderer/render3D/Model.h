@@ -7,68 +7,6 @@
 
 /*
 * ==========
-* pre def
-* ==========
-*/
-class Model;
-struct modelattach;
-class dynent;
-
-/*
-* ==========
-* base model part
-* ==========
-*/
-class ModelPart
-{
-public:
-    char* filename;
-    Model* model;
-    int index, numframes;
-    std::vector<Mesh*> m_meshes;
-    std::vector<std::vector<animinfo>> m_anims;
-    std::vector<linkedpart> m_links;
-    std::vector<tag> m_tags;
-    int numtags;
-    std::vector<GLuint> m_shadows;
-    float shadowrad;
-
-public:
-    ModelPart();
-    virtual ~ModelPart();
-    void cleanup();
-
-    bool link(ModelPart* pLink, const char* tag, Vector3* pos = NULL);
-    bool gentag(const char *name, int *verts, int numverts, Mesh* m = NULL);
-    bool addemitter(const char *tag, int type, int arg1 = 0, int arg2 = 0);
-    void scaleverts(const float scale, const Vector3& translate);
-    void genstrips();
-    virtual void getdefaultanim(animstate &as, int anim, int varseed);
-    void gentagmatrix(anpos &cur, anpos *prev, float ai_t, int i, GLfloat *matrix);
-    bool calcanimstate(int anim, int varseed, float speed, int basetime, dynent *d, animstate &as);
-    void render(int anim, int varseed, float speed, int basetime, dynent *d);
-    void setanim(int num, int frame, int range, float speed);
-    virtual void begingenshadow();
-    virtual void endgenshadow();
-    void blurshadow(const uchar *in, uchar *out, uint size);
-    void genshadow(int aasize, int frame, stream *f);
-
-    struct ShadowHeader {
-        ushort size, frames;
-        float height, rad;
-    };
-
-    void genshadows(float height, float rad);
-    bool loadshadows(const char *filename);
-    void rendershadow(int anim, int varseed, float speed, int basetime, const Vector3 &o, float yaw);
-    char *shadowfile();
-    float calcradius();
-    void calcneighbors();
-    void calcbbs();
-};
-
-/*
-* ==========
 * base model
 * ==========
 */
@@ -84,9 +22,9 @@ protected:
     ModelTypes_t m_type;
     std::string m_name;
     bool m_loaded;
-    std::vector<ModelPart*> m_parts;
-
+    
 public:
+    std::vector<Mesh*> m_meshes;
     bool cullface, vertexlight, alphablend;  //ALX Alpha channel models
     float alphatest, translucency, scale, radius, shadowdist;
     Vector3 translate;
@@ -118,7 +56,7 @@ public:
     virtual void startrender();
     virtual void endrender();
     
-    virtual bool link(ModelPart* pLink, const char *tag, Vector3* pos = NULL);
+    virtual bool link(Mesh* pLink, const char *tag, Vector3* pos = NULL);
     virtual float calcradius();
     virtual void calcneighbors();
     virtual void calcbbs();
@@ -127,8 +65,8 @@ public:
     ModelTypes_t getType() const { return m_type; }
     const std::string& getName() const;
     bool isLoaded() const;
-    const std::vector<ModelPart*>& getParts() const;
-    std::vector<ModelPart*>& getParts();
+    const std::vector<Mesh*>& getMeshes() const;
+    std::vector<Mesh*>& getMeshes();
 };
 
 struct MapModelInfo_S
@@ -217,7 +155,7 @@ void mapmodelreset();
 MapModelInfo_S* GetMapModelInfo(int i);
 
 extern Model* nomodel ;
-Model* loadmodel(const char *name, int i = -1, bool trydl = false);
+Model* LoadModel(const char *name, int i = -1, bool trydl = false);
 void cleanupmodels();
 int findanim(const char *name);
 

@@ -54,9 +54,9 @@ struct md3meshheader {
     int ofs_triangles, ofs_shaders, ofs_uv, ofs_vertices, meshsize; // offsets
 };
 
-class MD3Part : public ModelPart
+class MD3Loader
 {
-public:
+private:
     bool loadHeader(std::ifstream& file, MD3Header_s& header)
     {
         file.read((char*)&header, sizeof(MD3Header_s));
@@ -68,10 +68,48 @@ public:
         return true;
     }
 
-    bool load(char *path)
+    bool loadTags(std::ifstream& file, MD3Header_s& header, Mesh& mesh)
     {
-        if(filename) {
-            return true;
+        mesh.numframes = header.numframes;
+        mesh.numtags = header.numtags;
+        // if(!header.numtags) {
+        //     return false;
+        // }
+
+        mesh.m_tags.resize(mesh.numframes * mesh.numtags);
+        file.seekg(header.ofs_tags);
+        
+        MD3Tag_s tag;
+        for (int i = 0; i < (header.numframes * header.numtags); i++) {
+            file.read((char*)&tag, sizeof(MD3Tag_s));
+            lilswap((float *)&tag.pos, 12);
+            if(tag.name[0] && i<header.numtags) {
+                mesh.m_tags[i].name = newstring(tag.name);
+            }
+            mesh.m_tags[i].pos = vec3_t(tag.pos.y, tag.pos.x, tag.pos.z);
+            memcpy(mesh.m_tags[i].transform, tag.rotation, sizeof(tag.rotation));
+            // undo the x/y swap
+            for (int j = 0; j < 3; j++) {
+                swap(mesh.m_tags[i].transform[0][j], mesh.m_tags[i].transform[1][j]);
+            }
+            // then restore it
+            for (int j = 0; j < 3; j++) {
+                swap(mesh.m_tags[i].transform[j][0], mesh.m_tags[i].transform[j][1]);
+            }
+        }
+        mesh.m_links.resize(mesh.numtags);
+        return true;
+    }
+
+public:
+    bool load(char *path, Model* pModel)
+    {
+        if (!pModel) {
+            return false;
+        }
+
+        if(!path) {
+            return false;
         }
 
         MD3Header_s header;
@@ -85,89 +123,74 @@ public:
             return false;
         }
 
-        numframes = header.numframes;
-        numtags = header.numtags;
-        if(numtags) {
-            m_tags.resize(numframes*numtags);
-            fileIn.seekg(header.ofs_tags);
-            MD3Tag_s tag;
-
-            for (int i = 0; i < (header.numframes * header.numtags); i++) {
-                fileIn.read((char*)&tag, sizeof(MD3Tag_s));
-                lilswap((float *)&tag.pos, 12);
-                if(tag.name[0] && i<header.numtags) {
-                    m_tags[i].name = newstring(tag.name);
-                }
-                m_tags[i].pos = vec3_t(tag.pos.y, tag.pos.x, tag.pos.z);
-                memcpy(m_tags[i].transform, tag.rotation, sizeof(tag.rotation));
-                // undo the x/y swap
-                for (int j = 0; j < 3; j++) swap(m_tags[i].transform[0][j], m_tags[i].transform[1][j]);
-                // then restore it
-                for (int j = 0; j < 3; j++) swap(m_tags[i].transform[j][0], m_tags[i].transform[j][1]);
-            }
-            m_links.resize(numtags);
+        if (!pModel->m_meshes.empty()) {
+            return true;
         }
+        pModel->m_meshes.resize(header.nummeshes);
 
         int mesh_offset = header.ofs_meshes;
         for (int i = 0; i < header.nummeshes; i++) {
+            // set info about meah
+            pModel->m_meshes[i] = new Mesh();
+            Mesh& mesh = *pModel->m_meshes[i];
+
+            if (!loadTags(fileIn, header, mesh)) {
+                printf("failed to load tags!\n");
+            }
+
+            // read mesh header
             md3meshheader mheader;
             fileIn.seekg(mesh_offset);
             fileIn.read((char*)&mheader, sizeof(md3meshheader));
             lilswap(&mheader.flags, 10);
-
             if(mheader.numtriangles <= 0) {
                 mesh_offset += mheader.meshsize;
                 continue;
             }
 
-            m_meshes.push_back(new Mesh);
-            Mesh& m = *m_meshes.back();
-            m.owner = this;
-            m.name = newstring(mheader.name);
+            mesh.owner = pModel;
+            mesh.name = newstring(mheader.name);
+            mesh.numtris = mheader.numtriangles;
+            mesh.numverts = mheader.numvertices;
+            mesh.filename = newstring(path);
+            mesh.index = 0;
+            
+            // preset mesh buffer size
+            mesh.m_tris.resize(mesh.numtris);
+            mesh.m_uvs.resize(mesh.numverts);
+            mesh.m_verts.resize(mesh.numframes * mesh.numverts + 1);
 
-            m.numtris = mheader.numtriangles;
-            m.m_tris.resize(m.numtris);
+            // read mesh tri data
             fileIn.seekg(mesh_offset + mheader.ofs_triangles);
             for (int j = 0; j < mheader.numtriangles; j++) {
                 md3triangle tri;
                 memset((void*)&tri, 0, sizeof(md3triangle));
                 fileIn.read((char*)&tri, sizeof(md3triangle)); // read the triangles
                 lilswap((int *)&tri, 3);
-                for (int k = 0; k < 3; k++) m.m_tris[j].vert[k] = (ushort)tri.vertexindices[k];
+                for (int k = 0; k < 3; k++) {
+                    mesh.m_tris[j].vert[k] = (ushort)tri.vertexindices[k];
+                }
             }
 
-            m.numverts = mheader.numvertices;
-            m.m_uvs.resize(m.numverts);
             fileIn.seekg(mesh_offset + mheader.ofs_uv);
-            fileIn.read((char*)m.m_uvs.data(), 2*sizeof(float)*m.numverts); // read the UV data
-            lilswap(&m.m_uvs[0].x, 2*m.numverts);
+            fileIn.read((char*)mesh.m_uvs.data(), 2*sizeof(float) * mesh.numverts); // read the UV data
+            lilswap(&mesh.m_uvs[0].x, 2 * mesh.numverts);
 
-            m.m_verts.resize(numframes*m.numverts + 1);
             fileIn.seekg(mesh_offset + mheader.ofs_vertices);
-            for (int j = 0; j < (numframes * mheader.numvertices); j++) {
+            for (int j = 0; j < (mesh.numframes * mheader.numvertices); j++) {
                 md3vertex v = md3vertex();
-                // memset((void*)&v, 0, sizeof(md3vertex));
                 fileIn.read((char*)&v, sizeof(md3vertex)); // read the vertices
                 lilswap((short *)&v, 4);
 
-                m.m_verts[j].x = v.vertex[1] / 64.0f;
-                m.m_verts[j].y = v.vertex[0] / 64.0f;
-                m.m_verts[j].z = v.vertex[2] / 64.0f;
+                mesh.m_verts[j].x = v.vertex[1] / 64.0f;
+                mesh.m_verts[j].y = v.vertex[0] / 64.0f;
+                mesh.m_verts[j].z = v.vertex[2] / 64.0f;
             }
 
             mesh_offset += mheader.meshsize;
         }
         fileIn.close();
-
-        filename = newstring(path);
         return true;
-    }
-
-    void begingenshadow()
-    {
-        Model::matrixpos = 0;
-        Model::matrixstack[0].identity();
-        Model::matrixstack[0].rotate_around_z(180*RAD);
     }
 };
 
@@ -195,48 +218,56 @@ bool ModelMD3::load()
 
     //
     formatstring(md3dir)("bin_unix/data/packages/models/%s", getName().c_str());
-
     const char *pname = parentdir(getName().c_str());
     defformatstring(cfgname)("bin_unix/data/packages/models/%s/md3.cfg", getName().c_str());
 
     loadingmd3 = this;
     per_idents = false;
     neverpersist = true;
-    if(execfile(cfgname) && m_parts.size()) // configured md3, will call the md3* commands below
-    {
+    if(execfile(cfgname) && m_meshes.size()) { // configured md3, will call the md3* commands below
         neverpersist = false;
         per_idents = true;
         loadingmd3 = NULL;
-        if(m_parts.empty()) return false;
-        for (size_t i = 0; i < m_parts.size(); i++) if(!m_parts[i]->filename) return false;
+        if(m_meshes.empty()) {
+            return false;
+        }
+        for (size_t i = 0; i < m_meshes.size(); i++) {
+            if (!m_meshes[i]->filename) {
+                return false;
+            }
+        }
     }
-    else // md3 without configuration, try default tris and skin
-    {
+    else { // md3 without configuration, try default tris and skin
         per_idents = false;
         loadingmd3 = NULL;
-        MD3Part& mdl = *new MD3Part();
-        m_parts.push_back(&mdl);
-        mdl.model = this;
-        mdl.index = 0;
+        MD3Loader mdl;
+
         defformatstring(name1)("bin_unix/data/packages/models/%s/tris.md3", getName().c_str());
-        if(!mdl.load(path(name1)))
-        {
+        if(!mdl.load(path(name1), this)) {
             formatstring(name1)("bin_unix/data/packages/models/%s/tris.md3", pname);    // try md3 in parent folder (vert sharing)
-            if(!mdl.load(path(name1))) return false;
+            if(!mdl.load(path(name1), this)) {
+                return false;
+            }
         };
         Texture *skin;
         loadskin(getName().c_str(), pname, skin);
-        for (size_t i = 0; i < mdl.m_meshes.size(); i++) {
-            mdl.m_meshes[i]->skin  = skin;
+        for (size_t i = 0; i < m_meshes.size(); i++) {
+            m_meshes[i]->skin  = skin;
         }
-        if(skin==notexture) conoutf("could not load model skin for %s", name1);
+        if (skin == notexture) {
+            printf("could not load model skin for %s\n", name1);
+        }
     }
-    for (size_t i = 0; i < m_parts.size(); i++) m_parts[i]->scaleverts(scale/16.0f, vec3_t(translate.x, -translate.y, translate.z));
+    for (size_t i = 0; i < m_meshes.size(); i++) {
+        m_meshes[i]->scaleverts(scale/16.0f, vec3_t(translate.x, -translate.y, translate.z));
+    }
     radius = calcradius();
-    if(shadowdist) calcneighbors();
+    if(shadowdist) {
+        calcneighbors();
+    }
     calcbbs();
     m_loaded = true;
-    printf("loaded model: %s\n", getName().c_str());
+    // printf("loaded model: %s\n", getName().c_str());
     return true;
 }
 
@@ -249,76 +280,78 @@ void md3load(char *model)
     
     defformatstring(filename)("%s/%s", md3dir, model);
     
-    MD3Part& mdl = *new MD3Part();
-    loadingmd3->getParts().push_back(&mdl);
-    mdl.model = loadingmd3;
-    mdl.index = loadingmd3->getParts().size()-1;
-    if (!mdl.load(path(filename))) {
-        conoutf("could not load %s", filename); // ignore failure
+    MD3Loader mdl;// = *new MD3Part();
+    if (!mdl.load(path(filename), loadingmd3)) {
+        printf("could not load %s\n", filename); // ignore failure
     }
-    printf("md3 load command:\n %s\n", model);
+    // printf("md3 load command:\n %s\n", model);
 }
+COMMAND(md3load, "s");
 
 void md3skin(char *objname, char *skin)
 {
-    if(!objname || !skin) return;
-    if(!loadingmd3 || loadingmd3->getParts().empty()) { conoutf("not loading an md3"); return; };
-    ModelPart& mdl = *loadingmd3->getParts().back();
-    for (size_t i = 0; i < mdl.m_meshes.size(); i++) { 
-        Mesh& m = *mdl.m_meshes[i];
+    if(!objname || !skin) {
+        return;
+    }
+    if(!loadingmd3 || loadingmd3->getMeshes().empty()) {
+        printf("not loading an md3\n");
+        return;
+    };
+
+    for (size_t i = 0; i < loadingmd3->m_meshes.size(); i++) { 
+        Mesh& m = *loadingmd3->m_meshes[i];
         if(!strcmp(objname, "*") || !strcmp(m.name, objname)) {
             defformatstring(spath)("%s/%s", md3dir, skin);
             m.skin = g_TextureMgr.load(spath);
         }
     }
 }
+COMMAND(md3skin, "ss");
 
 void md3anim(char *anim, int *startframe, int *range, float *speed)
 {
-    if(!loadingmd3 || loadingmd3->getParts().empty()) { 
-        conoutf("not loading an md3"); 
+    if(!loadingmd3 || loadingmd3->getMeshes().empty()) { 
+        printf("not loading an md3"); 
         return; 
     };
 
     int num = findanim(anim);
     if (num < 0) { 
-        conoutf("could not find animation %s", anim); 
+        printf("could not find animation %s\n", anim); 
         return; 
     };
-    loadingmd3->getParts().back()->setanim(num, *startframe, *range, *speed);
+    loadingmd3->getMeshes().back()->setanim(num, *startframe, *range, *speed);
 }
+COMMAND(md3anim, "siif");
 
 void md3link(int *parent, int *child, char *tagname)
 {
     if (!loadingmd3) { 
-        conoutf("not loading an md3"); 
+        printf("not loading an md3\n"); 
         return; 
     };
-    if (!(int)loadingmd3->getParts().size() > *parent || !(int)loadingmd3->getParts().size() > *child) { 
-        conoutf("no models loaded to link"); 
+    if (!(int)loadingmd3->getMeshes().size() > *parent || !(int)loadingmd3->getMeshes().size() > *child) { 
+        printf("no models loaded to link\n"); 
         return; 
     }
-    if (!loadingmd3->getParts()[*parent]->link(loadingmd3->getParts()[*child], tagname)) {
-        conoutf("could not link model %s", loadingmd3->getName().c_str());
+    if (!loadingmd3->getMeshes()[*parent]->link(loadingmd3->getMeshes()[*child], tagname)) {
+        printf("could not link model %s\n", loadingmd3->getName().c_str());
     }
+    printf("tag link = %s\n", tagname);
 }
+COMMAND(md3link, "iis");
 
 void md3emit(char *tag, int *type, int *arg1, int *arg2)
 {
-    if(!loadingmd3 || loadingmd3->getParts().empty()) { 
-        conoutf("not loading an md3"); 
+    if(!loadingmd3 || loadingmd3->getMeshes().empty()) { 
+        printf("not loading an md3\n"); 
         return; 
     };
     
-    ModelPart& mdl = *loadingmd3->getParts().back();
+    Mesh& mdl = *loadingmd3->getMeshes().back();
     if (!mdl.addemitter(tag, *type, *arg1, *arg2))  { 
-        conoutf("could not find tag %s", tag); 
+        printf("could not find tag %s\n", tag); 
         return; 
     }
 }
-
-COMMAND(md3load, "s");
-COMMAND(md3skin, "ss");
-COMMAND(md3anim, "siif");
-COMMAND(md3link, "iis");
 COMMAND(md3emit, "siii");

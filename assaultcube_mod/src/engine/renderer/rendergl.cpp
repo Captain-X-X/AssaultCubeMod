@@ -1159,7 +1159,7 @@ void loadskin(const char *dir, const char *altdir, Texture *&skin) // model skin
 
 void preload_playermodels()
 {
-    Model* playermdl = loadmodel("playermodels");
+    Model* playermdl = LoadModel("playermodels");
     if(dynshadow && playermdl) {
         playermdl->genshadows(8.0f, 4.0f);
     }
@@ -1169,7 +1169,7 @@ void preload_playermodels()
         }
         defformatstring(widn)("modmdlvwep%d", i);
         defformatstring(vwep)("weapons/%s/world", identexists(widn)?getalias(widn):guns[i].modelname);
-        Model* vwepmdl = loadmodel(vwep);
+        Model* vwepmdl = LoadModel(vwep);
         if(dynshadow && vwepmdl) {
             vwepmdl->genshadows(8.0f, 4.0f);
         }
@@ -1192,7 +1192,7 @@ void preload_entmodels()
         else
         strcat(buf, entmdlnames[i]);
 
-        Model* mdl = loadmodel(buf);
+        Model* mdl = LoadModel(buf);
 
         if(dynshadow && mdl) mdl->genshadows(8.0f, 2.0f);
     }
@@ -1203,9 +1203,9 @@ void preload_entmodels()
         defformatstring(widn)("modmdlbounce%d", i);
 
         if (identexists(widn))
-        mdl = loadmodel(getalias(widn));
+        mdl = LoadModel(getalias(widn));
         else
-        mdl = loadmodel(bouncemdlnames[i]);
+        mdl = LoadModel(bouncemdlnames[i]);
 
         if(dynshadow && mdl) mdl->genshadows(8.0f, 2.0f);
     }
@@ -1218,7 +1218,7 @@ void preload_mapmodels(bool trydl)
         if (e.type!=MAPMODEL || g_ModelMgr.getModelByIndex(e.attr2) == nullptr) {
             continue;
         }
-        loadmodel(NULL, e.attr2, trydl);
+        LoadModel(NULL, e.attr2, trydl);
         if(e.attr4) {
             g_TextureMgr.getDelayedLoadTexture(e.attr4);
         }

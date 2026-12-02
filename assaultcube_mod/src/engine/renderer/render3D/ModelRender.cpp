@@ -194,7 +194,7 @@ void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, con
         int acv = anim&ANIM_INDEX;
         if( acv == ANIM_DECAY || acv == ANIM_LYING_DEAD || acv == ANIM_CROUCH_DEATH || acv == ANIM_DEATH ) return;
     }
-    Model* m = loadmodel(mdl);
+    Model* m = LoadModel(mdl);
     if(!m || (stenciling && (m->shadowdist <= 0 || anim&ANIM_TRANSLUCENT))) {
         return;
     }
@@ -221,7 +221,7 @@ void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, con
 
     if(a) {
         for(int i = 0; a[i].tag; i++) {
-            if(a[i].name) a[i].pModel = loadmodel(a[i].name);
+            if(a[i].name) a[i].pModel = LoadModel(a[i].name);
             //if(a[i].m && a[i].m->type()!=m->type()) a[i].m = NULL;
         }
     }
