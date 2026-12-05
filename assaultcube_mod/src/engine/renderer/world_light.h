@@ -1,6 +1,7 @@
 #ifndef WORLDLIGHT_H
 #define WORLDLIGHT_H
 #include "cube.h"
+#include "world/World.h"
 
 extern int lastcalclight;
 

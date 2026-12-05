@@ -1,10 +1,12 @@
 // client processing of the incoming network stream
 
-#include "cube.h"
+#include "pch.h"
 #include "bot/bot.h"
-#include "worldio.h"
 #include "physics.h"
 #include "entities.h"
+#include "world/World.h"
+#include "world/WorldIO.h"
+#include "world/WorldEditing.h"
 
 #include "renderer/render3D/ModelRender.h"
 #include "renderer/render_hud.h"
@@ -13,8 +15,10 @@
 #include "server/ServerBrowser.h"
 #include "server/Net_PacketQueue.h"
 
+// sound
+#include "sound/Sound.h"
+
 #include "clientgame.h"
-#include "editing.h"
 #include "menus.h"
 #include "scoreboard.h"
 
@@ -96,15 +100,15 @@ bool changemapserv(char *name, int mode, int download, int revision)        // f
 void updatepos(playerent *d)
 {
     const float r = player1->radius+d->radius;
-    const float dx = player1->o.x-d->o.x;
-    const float dy = player1->o.y-d->o.y;
-    const float dz = player1->o.z-d->o.z;
+    const float dx = player1->origin.x-d->origin.x;
+    const float dy = player1->origin.y-d->origin.y;
+    const float dz = player1->origin.z-d->origin.z;
     const float rz = player1->aboveeye+d->eyeheight;
     const float fx = (float)fabs(dx), fy = (float)fabs(dy), fz = (float)fabs(dz);
     if(fx<r && fy<r && fz<rz && d->state!=CS_DEAD)
     {
-        if(fx<fy) d->o.y += dy<0 ? r-fy : -(r-fy);  // push aside
-        else      d->o.x += dx<0 ? r-fx : -(r-fx);
+        if(fx<fy) d->origin.y += dy<0 ? r-fy : -(r-fy);  // push aside
+        else      d->origin.x += dx<0 ? r-fx : -(r-fx);
     }
 }
 
@@ -183,18 +187,18 @@ void parsepositions(ucharbuf &p)
             int seqcolor = (f>>6)&1;
             playerent *d = getclient(cn);
             if(!d || seqcolor!=(d->lifesequence&1)) continue;
-            vec oldpos(d->o);
+            vec oldpos(d->origin);
             float oldyaw = d->yaw, oldpitch = d->pitch;
             loopi(3)
             {
-                float dr = o.v[i] - d->o.v[i] + ( i == 2 ? d->eyeheight : 0);
+                float dr = o.v[i] - d->origin.v[i] + ( i == 2 ? d->eyeheight : 0);
                 if ( !dr ) d->vel.v[i] = 0.0f;
                 else if ( d->vel.v[i] ) d->vel.v[i] = dr * 0.05f + d->vel.v[i] * 0.95f;
                 d->vel.v[i] += vel.v[i];
                 if ( i==2 && d->onfloor && d->vel.v[i] < 0.0f ) d->vel.v[i] = 0.0f;
             }
-            d->o = o;
-            d->o.z += d->eyeheight;
+            d->origin = o;
+            d->origin.z += d->eyeheight;
             d->yaw = yaw;
             d->pitch = pitch;
             if(d->weaponsel->type == GUN_SNIPER)
@@ -221,13 +225,13 @@ void parsepositions(ucharbuf &p)
                 d->resetinterp();
                 d->smoothmillis = 0;
             }
-            else if(smoothmove && d->smoothmillis>=0 && oldpos.dist(d->o) < smoothdist)
+            else if(smoothmove && d->smoothmillis>=0 && oldpos.dist(d->origin) < smoothdist)
             {
-                d->newpos = d->o;
+                d->newpos = d->origin;
                 d->newpos.z -= d->eyeheight;
                 d->newyaw = d->yaw;
                 d->newpitch = d->pitch;
-                d->o = oldpos;
+                d->origin = oldpos;
                 d->yaw = oldyaw;
                 d->pitch = oldpitch;
                 oldpos.z -= d->eyeheight;
@@ -729,7 +733,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 }
                 addmsg(SV_SPAWN, "rii", player1->lifesequence, player1->weaponsel->type);
                 player1->weaponswitch(player1->primweap);
-                player1->weaponchanging -= weapon::weaponchangetime/2;
+                player1->weaponchanging -= Weapon::weaponchangetime/2;
                 if(player1->lifesequence==0) player1->resetstats(); //NEW
                 break;
             }
@@ -740,8 +744,8 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 vec from, to;
                 loopk(3) to[k] = getint(p)/DMF;
                 playerent *s = getclient(scn);
-                if(!s || !weapon::valid(gun)) break;
-                loopk(3) from[k] = s->o.v[k];
+                if(!s || !Weapon::valid(gun)) break;
+                loopk(3) from[k] = s->origin.v[k];
                 if(gun==GUN_SHOTGUN) createrays(from, to);
                 s->lastaction = lastmillis;
                 s->weaponchanging = 0;

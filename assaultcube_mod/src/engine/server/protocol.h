@@ -1,5 +1,6 @@
 #ifndef PROTOCOL_H
 #define PROTOCOL_H
+#include "tools/cube_string.h"
 
 #define MAXCLIENTS 256 // in a multiplayer game, can be arbitrarily changed
 #define DEFAULTCLIENTS 6
@@ -8,7 +9,13 @@
 #define CUBE_SERVINFO_PORT_LAN 28762
 #define CUBE_SERVINFO_PORT(serverport) (serverport + 1)
 #define CUBE_SERVINFO_TO_SERV_PORT(servinfoport) (servinfoport - 1)
-#define PROTOCOL_VERSION 1200 // bump when protocol changes (use negative numbers for mods!)
+#define PROTOCOL_VERSION -1200 // bump when protocol changes (use negative numbers for mods!)
+#define AC_VERSION -1200
+// #define AC_MASTER_URI "ms.cubers.net"
+#define AC_MASTER_URI "127.0.0.1"
+#define AC_MASTER_PORT 28760
+#define MAXCL 16
+
 #define DEMO_VERSION 2        // bump when demo format changes
 #define DEMO_MAGIC "ASSAULTCUBE_DEMO"
 #define DEMO_MINTIME 10000 // don't keep demo recordings with less than 10 seconds
@@ -349,5 +356,92 @@ enum
 #define m_demo (gamemode == -1)
 #define m_coop (gamemode == 1)
 #define m_flags (m_ctf || m_htf || m_ktf)
+
+/*
+* ==========
+* net packet protocool stuff
+* ==========
+*/
+template <class T>
+static inline void putint_(T &p, int n)
+{
+    if (n < 128 && n > -127) {
+        p.put(n);
+    }
+    else if (n < 0x8000 && n >= -0x8000) {
+        p.put(0x80);
+        p.put(n);
+        p.put(n >> 8);
+    }
+    else {
+        p.put(0x81);
+        p.put(n);
+        p.put(n >> 8);
+        p.put(n >> 16);
+        p.put(n >> 24);
+    }
+}
+void putint(ucharbuf &p, int n);
+void putint(vector<uchar> &p, int n);
+int getint(ucharbuf &p);
+
+// much smaller encoding for unsigned integers up to 28 bits, but can handle signed
+template <class T>
+static inline void putuint_(T &p, int n)
+{
+    if (n < 0 || n >= (1 << 21)) {
+        p.put(0x80 | (n & 0x7F));
+        p.put(0x80 | ((n >> 7) & 0x7F));
+        p.put(0x80 | ((n >> 14) & 0x7F));
+        p.put(n >> 21);
+    }
+    else if (n < (1 << 7)) {
+        p.put(n);
+    }
+    else if (n < (1 << 14)) {
+        p.put(0x80 | (n & 0x7F));
+        p.put(n >> 7);
+    }
+    else {
+        p.put(0x80 | (n & 0x7F));
+        p.put(0x80 | ((n >> 7) & 0x7F));
+        p.put(n >> 14);
+    }
+}
+void putuint(ucharbuf &p, int n);
+void putuint(vector<uchar> &p, int n);
+int getuint(ucharbuf &p);
+
+template <class T>
+static inline void putfloat_(T &p, float f)
+{
+    lilswap(&f, 1);
+    p.put((uchar *)&f, sizeof(float));
+}
+void putfloat(ucharbuf &p, float f);
+void putfloat(vector<uchar> &p, float f);
+float getfloat(ucharbuf &p);
+
+template <class T>
+static inline void sendstring_(const char *text, T &p)
+{
+    const char *t = text;
+    if (t) {
+        while (*t) {
+            putint(p, *t++);
+        }
+    }
+    putint(p, 0);
+}
+void sendstring(const char *t, ucharbuf &p);
+void sendstring(const char *t, vector<uchar> &p);
+void getstring(char *text, ucharbuf &p, int len = MAXTRANS);
+
+void filtertext(char *dst, const char *src, int whitespace = 1, int len = sizeof(string)-1);
+void filterrichtext(char *dst, const char *src, int len = sizeof(string)-1);
+void filterservdesc(char *dst, const char *src, int len = sizeof(string)-1);
+void filterlang(char *d, const char *s);
+void trimtrailingwhitespace(char *s);
+void cutcolorstring(char *text, int len);
 
 #endif

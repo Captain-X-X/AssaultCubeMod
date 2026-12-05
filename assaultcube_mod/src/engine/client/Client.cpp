@@ -1,7 +1,7 @@
 // client.cpp, mostly network related client game code
 
 #include "pch.h"
-#include "client.h"
+#include "Client.h"
 #include "bot/bot.h"
 #include "renderer/api/gl/Texture.h"
 #include "renderer/render3D/ShadowRender.h"
@@ -18,9 +18,14 @@
 #include "server/ServerBrowser.h"
 #include "server/Net_PacketQueue.h"
 
-#include "worldio.h"
+// world
+#include "world/WorldIO.h"
+#include "world/WorldEditing.h"
+
+// sound
+#include "sound/Sound.h"
+
 #include "clientgame.h"
-#include "editing.h"
 #include "physics.h"
 #include "clientgame.h"
 #include "docs.h"
@@ -534,7 +539,7 @@ void modlanconnect()
 
 void whereami()
 {
-    conoutf("you are at (%.2f,%.2f)", player1->o.x, player1->o.y);
+    conoutf("you are at (%.2f,%.2f)", player1->origin.x, player1->origin.y);
 }
 
 void go_to(float *x, float *y, char *showmsg)
@@ -818,11 +823,11 @@ void c2sinfo(playerent *d)                  // send update to the server
 
     if(d->state==CS_ALIVE || d->state==CS_EDITING)
     {
-        packetbuf q(100);
+        NetPacketBuffer q(100);
         int cn = d->clientnum,
-            x = (int)(d->o.x*DMF),          // quantize coordinates to 1/16th of a cube, between 1 and 3 bytes
-            y = (int)(d->o.y*DMF),
-            z = (int)((d->o.z - d->eyeheight)*DMF),
+            x = (int)(d->origin.x*DMF),          // quantize coordinates to 1/16th of a cube, between 1 and 3 bytes
+            y = (int)(d->origin.y*DMF),
+            z = (int)((d->origin.z - d->eyeheight)*DMF),
             ya = (int)((512 * d->yaw) / 360.0f),
             pi = (int)((127 * d->pitch) / 90.0f),
             r = (int)(31*d->roll/20),
@@ -852,7 +857,7 @@ void c2sinfo(playerent *d)                  // send update to the server
             dz >= -8 && dz <= 7)
         { // compact POS packet
             bool noroll = !r, novel = !dx && !dy && !dz;
-            bitbuf<packetbuf> b(q);
+            bitbuf<NetPacketBuffer> b(q);
             putint(q, SV_POSC);
             b.putbits(5, cn);
             b.putbits(2, usefactor - 7);
@@ -902,7 +907,7 @@ void c2sinfo(playerent *d)                  // send update to the server
 
     if(sendmapidenttoserver || messages.length() || totalmillis-lastping>250)
     {
-        packetbuf p(MAXTRANS);
+        NetPacketBuffer p(MAXTRANS);
 
         if(sendmapidenttoserver) // new map
         {
@@ -955,7 +960,7 @@ int getbuildtype()
 
 void sendintro()
 {
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_CONNECT);
     putint(p, AC_VERSION);
     putint(p, getbuildtype());
@@ -1144,7 +1149,7 @@ void sendmap(char *mapname)
     uchar *cfgdata = readmcfggz(path(mapname), &cfgsize, &cfgsizegz);
     if(!cfgdata) { cfgsize = 0; cfgsizegz = 0; }
 
-    packetbuf p(MAXTRANS + mapsize + cfgsizegz, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS + mapsize + cfgsizegz, ENET_PACKET_FLAG_RELIABLE);
 
     putint(p, SV_SENDMAP);
     sendstring(mapname, p);
@@ -1177,7 +1182,7 @@ void getmap(char *name, char *callback)
         || (connected && !strcmp(name, getclientmap())) )
     {
         conoutf(_("requesting map from server..."));
-        packetbuf p(10, ENET_PACKET_FLAG_RELIABLE);
+        NetPacketBuffer p(10, ENET_PACKET_FLAG_RELIABLE);
         putint(p, SV_RECVMAP);
         sendpackettoserv(2, p.finalize());
     }

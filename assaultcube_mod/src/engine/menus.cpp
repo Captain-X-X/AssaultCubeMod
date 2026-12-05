@@ -3,7 +3,7 @@
 #include "cube.h"
 #include "menus.h"
 
-#include "client/client.h"
+#include "client/Client.h"
 #include "client/clientgame.h"
 #include "server/protocol.h"
 
@@ -17,9 +17,12 @@
 #include "renderer/rendergl.h"
 #include "renderer/world_ocull.h"
 
-#include "editing.h"
+// #include "editing.h"
 #include "script/command.h"
 #include "console.h"
+
+// sound
+#include "sound/Sound.h"
 
 extern int stringsort(const char **a, const char **b);
 
@@ -1350,9 +1353,9 @@ void rendermenumdl()
 
     bool isplayermodel = !strncmp(m.mdl, "playermodels", strlen("playermodels"));
 
-    vec pos;
-    if(isplayermodel) pos = vec(2.0f, 1.2f, -0.4f);
-    else pos = vec(2.0f, 0, 1.7f);
+    Vector3 pos;
+    if(isplayermodel) pos = Vector3(2.0f, 1.2f, -0.4f);
+    else pos = Vector3(2.0f, 0, 1.7f);
 
     float yaw = 1.0f;
     if(m.rotspeed) yaw += lastmillis/5.0f/100.0f*m.rotspeed;

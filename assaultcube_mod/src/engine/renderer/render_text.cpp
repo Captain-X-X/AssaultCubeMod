@@ -2,7 +2,7 @@
 
 #include "cube.h"
 #include "render_text.h"
-#include "client/client.h"
+#include "client/Client.h"
 
 extern GLenum texformat(int bpp);
 

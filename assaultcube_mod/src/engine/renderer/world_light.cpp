@@ -1,9 +1,7 @@
-// worldlight.cpp
-
-#include "cube.h"
+#include "pch.h"
 #include "world_light.h"
+#include "world/WorldEditing.h"
 #include "client/clientgame.h"
-#include "editing.h"
 
 VAR(lightscale,1,4,100);
 
@@ -397,7 +395,7 @@ void adddynlight(physent *owner, const vec &o, int reach, int expire, int fade, 
     if(d.owner)
     {
         d.offset = d.o;
-        d.offset.sub(d.owner->o);
+        d.offset.sub(d.owner->origin);
     }
     else d.offset = vec(0, 0, 0);
     d.reach = reach;
@@ -442,7 +440,7 @@ void dodynlights()
         if(d.owner)
         {
             vec oldo(d.o);
-            d.o = d.owner->o;
+            d.o = d.owner->origin;
             d.o.add(d.offset);
             if(d.o != oldo) preparedynlight(dlights[i]);
         }

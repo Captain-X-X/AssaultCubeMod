@@ -1,4 +1,9 @@
 // server.h
+#ifndef NETSERVER_H
+#define NETSERVER_H
+#include "pch.h"
+#include "Net_PacketQueue.h"
+#include "world/Player.h"
 
 #define gamemode smode   // allows the gamemode macros to work with the server mode
 
@@ -106,7 +111,7 @@ struct projectilestate
 
 static const int DEATHMILLIS = 300;
 
-struct clientstate : playerstate
+struct clientstate : PlayerState
 {
     vec o;
     int state;
@@ -145,7 +150,7 @@ struct clientstate : playerstate
 
     void respawn()
     {
-        playerstate::respawn();
+        PlayerState::respawn();
         o = vec(-1e10f, -1e10f, -1e10f);
         lastdeath = 0;
         lastspawn = -1;
@@ -401,7 +406,7 @@ int calcscores();
 void recordpacket(int chan, void *data, int len);
 void senddisconnectedscores(int cn);
 void process(ENetPacket *packet, int sender, int chan);
-void welcomepacket(packetbuf &p, int n);
+void welcomepacket(NetPacketBuffer &p, int n);
 void sendwelcome(client *cl, int chan = 1);
 void sendpacket(int n, int chan, ENetPacket *packet, int exclude = -1, bool demopacket = false);
 int numclients();
@@ -427,3 +432,4 @@ extern const char *teamnames_s[TEAM_NUM+1];
 // for both client and server
 // default messages are hardcoded !
 extern char killmessages[2][NUMGUNS][MAXKILLMSGLEN];
+#endif

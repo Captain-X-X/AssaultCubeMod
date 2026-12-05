@@ -1,22 +1,30 @@
 // world.cpp: core map management stuff
 
 #include "cube.h"
+#include "World.h"
+#include "WorldEditing.h"
 #include "bot/bot.h"
-#include "world.h"
+
 #include "renderer/world_light.h"
 #include "renderer/water.h"
 #include "entities.h"
-#include "world.h"
 #include "physics.h"
 #include "client/clientgame.h"
 #include "server/protocol.h"
-#include "editing.h"
 
+// sound
+#include "sound/Sound.h"
 
 sqr *world = NULL;
 int sfactor, ssize, cubicsize, mipsize;
 
 header hdr;
+
+int mapdims[8]; // min/max X/Y and delta X/Y and min/max Z
+extern char *maplayout, *testlayout;
+extern int maplayout_factor, testlayout_factor, Mvolume, Marea, Mopen, SHhits;
+extern float Mheight;
+extern int checkarea(int, char *);
 
 // main geometric mipmapping routine, recursively rebuild mipmaps within block b.
 // tries to produce cube out of 4 lower level mips as well as possible,
@@ -152,8 +160,8 @@ int closestent()        // used for delent and edit mode ent display
             bool ice = false;
             loopk(eh_ents.length()) if(eh_ents[k]==e.type) ice = true;
             if(ice) continue;
-            vec v(e.x, e.y, e.z);
-            float dist = v.dist(camera1->o);
+            Vector3 v(e.x, e.y, e.z);
+            float dist = v.dist(camera1->origin);
             if(j)
             {
                 if(ents[best].x == e.x && ents[best].y == e.y && ents[best].z == e.z)
@@ -403,9 +411,9 @@ void nextplayerstart(int *type)
     if(cycle >= 0)
     {
         entity &e = ents[cycle];
-        player1->o.x = e.x;
-        player1->o.y = e.y;
-        player1->o.z = e.z;
+        player1->origin.x = e.x;
+        player1->origin.y = e.y;
+        player1->origin.z = e.z;
         player1->yaw = e.attr1;
         player1->pitch = 0;
         player1->roll = 0;
@@ -501,8 +509,8 @@ bool empty_world(int factor, bool force)    // main empty world creation routine
             ents[i].y += moveents;
             if(OUTBORD(ents[i].x, ents[i].y)) ents[i].type = NOTUSED;
         }
-        player1->o.x += moveents;
-        player1->o.y += moveents;
+        player1->origin.x += moveents;
+        player1->origin.y += moveents;
         entinmap(player1);
     }
     else

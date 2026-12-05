@@ -1,15 +1,86 @@
+#ifndef WEAPON_H
+#define WEAPON_H
+#include "pch.h"
+#include "EntityInfo.h"
+
+enum {
+    GUN_KNIFE = 0,
+    GUN_PISTOL,
+    GUN_CARBINE,
+    GUN_SHOTGUN,
+    GUN_SUBGUN,
+    GUN_SNIPER,
+    GUN_ASSAULT,
+    GUN_CPISTOL,
+    GUN_GRENADE,
+    GUN_AKIMBO,
+    NUMGUNS
+};
+#define reloadable_gun(g) (g != GUN_KNIFE && g != GUN_GRENADE)
+
+#define SGRAYS 21
+#define SGDMGTOTAL 90
+
+#define SGDMGBONUS 65
+#define SGDMGDISTB 50
+
+#define SGCCdmg 500
+#define SGCCbase 0
+#define SGCCrange 40
+
+#define SGCMdmg 375
+#define SGCMbase 25
+#define SGCMrange 60
+
+#define SGCOdmg 125
+#define SGCObase 45
+#define SGCOrange 75
+
+#define SGMAXDMGABS 105
+#define SGMAXDMGLOC 84
+#define SGBONUSDIST 80
+#define SGSEGDMG_O 3
+#define SGSEGDMG_M 6
+#define SGSEGDMG_C 4
+#define SGSPREAD 2.25
+#define EXPDAMRAD 10
+
+struct itemstat
+{
+    int add, start, max, sound;
+};
+extern itemstat ammostats[NUMGUNS];
+extern itemstat powerupstats[I_ARMOUR - I_HEALTH + 1];
+
+struct guninfo
+{
+    string modelname;
+    short sound;
+    short reload, reloadtime;
+    short attackdelay, damage, piercing, projspeed, part, spread, recoil;
+    short magsize, mdl_kick_rot, mdl_kick_back, recoilincrease, recoilbase, maxrecoil, recoilbackfade;
+    short pushfactor;
+    bool isauto;
+};
+extern guninfo guns[NUMGUNS];
+
+static inline int reloadtime(int gun) { return guns[gun].reloadtime; }
+static inline int attackdelay(int gun) { return guns[gun].attackdelay; }
+static inline int magsize(int gun) { return guns[gun].magsize; }
 
 class playerent;
 class bounceent;
 
-struct weapon
+class Weapon
 {
+public:
     const static int weaponchangetime;
     const static float weaponbeloweye;
     static void equipplayer(playerent *pl);
 
-    weapon(class playerent *owner, int type);
-    virtual ~weapon() {}
+public:
+    Weapon(class playerent *owner, int type);
+    virtual ~Weapon() {}
 
     int type;
     playerent *owner;
@@ -19,9 +90,9 @@ struct weapon
     virtual float dynrecoil();
     int reloading, lastaction;
 
-    virtual bool attack(vec &targ) = 0;
-    virtual void attackfx(const vec &from, const vec &to, int millis) = 0;
-    virtual void attackphysics(vec &from, vec &to);
+    virtual bool attack(Vector3& targ) = 0;
+    virtual void attackfx(const Vector3& from, const Vector3& to, int millis) = 0;
+    virtual void attackphysics(Vector3& from, Vector3& to);
     virtual void attacksound();
     virtual bool reload(bool autoreloaded);
     virtual void reset() {}
@@ -41,7 +112,7 @@ struct weapon
     virtual void onownerdies() {}
     virtual void removebounceent(bounceent *b) {}
 
-    void sendshoot(vec &from, vec &to, int millis);
+    void sendshoot(Vector3& from, Vector3& to, int millis);
     bool modelattacking();
     void renderhudmodel(int lastaction, int index = 0);
 
@@ -52,9 +123,13 @@ struct weapon
 
 class grenadeent;
 
-enum { GST_NONE = 0, GST_INHAND, GST_THROWING };
+enum { 
+    GST_NONE = 0, 
+    GST_INHAND, 
+    GST_THROWING
+};
 
-struct grenades : weapon
+struct grenades : public Weapon
 {
     grenadeent *inhandnade;
     const int throwwait;
@@ -62,12 +137,12 @@ struct grenades : weapon
     int state;
 
     grenades(playerent *owner);
-    bool attack(vec &targ);
-    void attackfx(const vec &from, const vec &to, int millis);
+    bool attack(Vector3& targ);
+    void attackfx(const Vector3& from, const Vector3& to, int millis);
     int modelanim();
-    void activatenade(const vec &to);
+    void activatenade(const Vector3& to);
     void thrownade();
-    void thrownade(const vec &vel);
+    void thrownade(const Vector3& vel);
     void dropnade();
     void renderstats();
     bool selectable();
@@ -79,16 +154,14 @@ struct grenades : weapon
     int flashtime() const;
 };
 
-
-struct gun : weapon
+struct gun : public Weapon
 {
     gun(playerent *owner, int type);
-    virtual bool attack(vec &targ);
-    virtual void attackfx(const vec &from, const vec &to, int millis);
+    virtual bool attack(Vector3& targ);
+    virtual void attackfx(const Vector3& from, const Vector3& to, int millis);
     int modelanim();
     void checkautoreload();
 };
-
 
 struct subgun : gun
 {
@@ -97,14 +170,13 @@ struct subgun : gun
     bool selectable();
 };
 
-
 struct sniperrifle : gun
 {
     bool scoped;
     int scoped_since;
 
     sniperrifle(playerent *owner);
-    void attackfx(const vec &from, const vec &to, int millis);
+    void attackfx(const Vector3& from, const Vector3& to, int millis);
     bool reload(bool autoreloaded);
 
     int dynspread();
@@ -118,7 +190,6 @@ struct sniperrifle : gun
     void setscope(bool enable);
 };
 
-
 struct carbine : gun
 {
     carbine(playerent *owner);
@@ -128,12 +199,11 @@ struct carbine : gun
 struct shotgun : gun
 {
     shotgun(playerent *owner);
-    void attackphysics(vec &from, vec &to);
-    bool attack(vec &targ);
-    void attackfx(const vec &from, const vec &to, int millis);
+    void attackphysics(Vector3& from, Vector3& to);
+    bool attack(Vector3& targ);
+    void attackfx(const Vector3& from, const Vector3& to, int millis);
     bool selectable();
 };
-
 
 struct assaultrifle : gun
 {
@@ -151,7 +221,7 @@ struct cpistol : gun
     bool selectable();
     void onselecting();
     void ondeselecting();
-    bool attack(vec &targ);
+    bool attack(Vector3& targ);
     void setburst(bool enable);
 };
 
@@ -161,7 +231,6 @@ struct pistol : gun
     bool selectable();
 };
 
-
 struct akimbo : gun
 {
     akimbo(playerent *owner);
@@ -170,7 +239,7 @@ struct akimbo : gun
     int akimbomillis;
     int akimbolastaction[2];
 
-    void attackfx(const vec &from, const vec &to, int millis);
+    void attackfx(const Vector3& from, const Vector3& to, int millis);
     void onammopicked();
     void onselecting();
     bool selectable();
@@ -180,18 +249,18 @@ struct akimbo : gun
     bool timerout();
 };
 
-
-struct knife : weapon
+struct knife : public Weapon
 {
     knife(playerent *owner);
 
-    bool attack(vec &targ);
+    bool attack(Vector3& targ);
     int modelanim();
 
     void drawstats();
-    void attackfx(const vec &from, const vec &to, int millis);
+    void attackfx(const Vector3& from, const Vector3& to, int millis);
     void renderstats();
 
     int flashtime() const;
 };
 
+#endif

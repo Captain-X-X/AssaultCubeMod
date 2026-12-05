@@ -53,7 +53,6 @@ Skybox::~Skybox()
 
 bool Skybox::load(const std::string& sbname)
 {
-    bool reloadSkybox = false;
     if (sbname.empty()) {
         return false;
     }
@@ -101,7 +100,7 @@ void Skybox::draw(int w)
 {
     extern float skyfloor;
 
-    float zclip = skyclip && skyfloor >= camera1->o.z ? 0.5f + float(skyfloor-camera1->o.z)/w : 0.0f,
+    float zclip = skyclip && skyfloor >= camera1->origin.z ? 0.5f + float(skyfloor-camera1->origin.z)/w : 0.0f,
           vclip = 1-zclip,
           z = 2*w*(vclip-0.5f);
 

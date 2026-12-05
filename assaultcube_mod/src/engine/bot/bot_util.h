@@ -1,29 +1,26 @@
 #ifndef BOT_UTIL_H
 #define BOT_UTIL_H
+#include "physics.h"
 
 long RandomLong(long from, long to);
 float RandomFloat(float from, float to);
 void lsrand(unsigned long initial_seed);
 
-void AnglesToVectors(vec angles, vec &forward, vec &right, vec &up);
+void AnglesToVectors(Vector3 angles, Vector3 &forward, Vector3 &right, Vector3 &up);
 float WrapXAngle(float angle);
 float WrapYZAngle(float angle);
 
-float GetDistance(vec v1, vec v2);
-float Get2DDistance(vec v1, vec v2);
-bool IsVisible(vec v1, vec v2, dynent *tracer = NULL, bool SkipTags=false);
+bool IsVisible(Vector3 v1, Vector3 v2, dynent *tracer = NULL, bool SkipTags=false);
 bool IsValidFile(const char *szFileName);
 bool FileIsOlder(const char *szFileName1, const char *szFileName2);
-vec PredictPos(vec pos, vec vel, float Time);
-vec Normalize(vec v);
-inline void makevec(vec *v, float x, float y, float z) { v->x=x; v->y=y; v->z=z; }
-inline bool UnderWater(const vec &o) { return hdr.waterlevel>o.z-0.5f; }
-inline bool InWater(const vec &o) { return hdr.waterlevel>=o.z; }
-float GetYawDiff(float curyaw, vec v1, vec v2);
-vec CrossProduct(const vec &a, const vec &b);
-int GetDirection(const vec &angles, const vec &v1, const vec &v2);
-float GetCubeFloor(int x, int y);
-float GetCubeHeight(int x, int y);
+Vector3 PredictPos(const Vector3& pos, const Vector3& vel, float Time);
+Vector3 Normalize(Vector3 v);
+inline void makevec(Vector3* v, float x, float y, float z) { v->x=x; v->y=y; v->z=z; }
+inline bool UnderWater(const Vector3& o) { return hdr.waterlevel>o.z-0.5f; }
+inline bool InWater(const Vector3& o) { return hdr.waterlevel>=o.z; }
+float GetYawDiff(float curyaw, Vector3 v1, Vector3 v2);
+Vector3 CrossProduct(const Vector3& a, const Vector3& b);
+int GetDirection(const Vector3& angles, const Vector3& v1, const Vector3& v2);
 const char *SkillNrToSkillName(short skillnr);
 bool IsInGame(dynent *d);
 

@@ -1,9 +1,12 @@
 #include "Input.h"
-#include "client.h"
+#include "Client.h"
 #include "physics.h"
-#include "editing.h"
+#include "world/WorldEditing.h"
 #include <stdexcept>
 #include "menus.h"
+
+// sound
+#include "sound/Sound.h"
 
 void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
 {
@@ -106,7 +109,7 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
     if (!intermission) {
         extern void togglespect();
         extern bool tryrespawn();
-        extern void selectweapon(weapon *w);
+        extern void selectweapon(Weapon* w);
 
         bool bMenuOpen = IsMenuOpen();
 
@@ -201,13 +204,13 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
                     }
                     int wepSel = ((mWheelState < 0) ? -1 : 1);
 
-                    weapon *curweapon = player1->weaponsel;
-                    weapon *akimbo = player1->weapons[GUN_AKIMBO];
+                    Weapon* curweapon = player1->weaponsel;
+                    Weapon* akimbo = player1->weapons[GUN_AKIMBO];
 
                     // collect available weapons
-                    vector<weapon*> availweapons;
+                    vector<Weapon*> availweapons;
                     for (int i = 0; i < NUMGUNS; i++) {
-                        weapon *w = player1->weapons[i];
+                        Weapon* w = player1->weapons[i];
                         if (!w) {
                             continue;
                         }
@@ -235,7 +238,7 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
                         idx += num;
                     }
 
-                    weapon *next = availweapons[idx];
+                    Weapon* next = availweapons[idx];
                     if (next->type!=player1->weaponsel->type) { // different weapon
                         selectweapon(next);
                     }

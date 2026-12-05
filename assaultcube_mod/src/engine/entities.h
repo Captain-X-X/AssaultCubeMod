@@ -1,6 +1,8 @@
 #ifndef ENTITIES_H
 #define ENTITIES_H
-#include "cube.h"
+#include "tools/cube_vector.h"
+#include "world/Entity.h"
+#include "world/Player.h"
 
 void spawnallitems();
 void pickupeffects(int n, playerent *d);

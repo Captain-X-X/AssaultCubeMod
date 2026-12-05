@@ -3,8 +3,8 @@
 #include "cube.h"
 #include "scoreboard.h"
 #include "menus.h"
+#include "client/Client.h"
 #include "client/clientgame.h"
-#include "client/client.h"
 #include "server/protocol.h"
 #include "server/ServerBrowser.h"
 

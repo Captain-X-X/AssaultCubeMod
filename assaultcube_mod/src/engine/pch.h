@@ -60,10 +60,9 @@
 #include "lib/sdl2/SDL.h"
 #include "lib/sdl2/SDL_opengl.h"
 
-// #include "lib/sdl/SDL.h"
 #include "lib/utf8_cpp/utf8.h"
-#define GL_GLEXT_LEGACY
-#define __glext_h__
+// #define GL_GLEXT_LEGACY
+// #define __glext_h__
 #define NO_SDL_GLEXT
 // #include "lib/sdl/SDL_opengl.h"
 #include "lib/stb_image.h"

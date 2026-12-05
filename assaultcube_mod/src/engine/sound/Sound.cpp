@@ -1,7 +1,9 @@
 // audio interface of the engine
-
-#include "cube.h"
-#include "client/client.h"
+// sound.cpp: uses OpenAL, some code chunks are from devmaster.net and gamedev.net
+#include "pch.h"
+#include "Sound.h"
+#include "SoundScheduler.h"
+#include "client/Client.h"
 
 #define DEBUGCOND (audiodebug==1)
 
@@ -11,9 +13,169 @@ char *musicdonecmd = NULL;
 
 VARFP(musicvol, 0, 128, 255, audiomgr.setmusicvol(musicvol));
 
-// audio manager
+void voicecom(char *sound, char *text)
+{
+    if(!sound || !sound[0]) return;
+    if(!text || !text[0]) return;
+    static int last = 0;
+    if(!last || lastmillis-last > 2000)
+    {
+        extern int voicecomsounds;
+        defformatstring(soundpath)("voicecom/%s", sound);
+        int s = audiomgr.findsound(soundpath, 0, gamesounds);
+        if(s < 0 || s < S_AFFIRMATIVE || s >= S_NULL) return;
+        if(voicecomsounds>0) audiomgr.playsound(s, SP_HIGH);
+        if(s >= S_NICESHOT) // public
+        {
+            addmsg(SV_VOICECOM, "ri", s);
+            toserver(text);
+        }
+        else // team
+        {
+            addmsg(SV_VOICECOMTEAM, "ri", s);
+            defformatstring(teamtext)("%c%s", '%', text);
+            toserver(teamtext);
+        }
+        last = lastmillis;
+    }
+}
+COMMAND(voicecom, "ss");
 
-audiomanager::audiomanager()
+void soundtest()
+{
+    loopi(S_NULL) audiomgr.playsound(i, rnd(SP_HIGH+1));
+}
+COMMAND(soundtest, "");
+
+// sound configuration
+soundconfig::soundconfig(sbuffer *b, int vol, int maxuses, bool loop, int audibleradius)
+{
+    buf = b;
+    this->vol = vol > 0 ? vol : 100;
+    this->maxuses = maxuses;
+    this->loop = loop;
+    this->audibleradius = audibleradius;
+    this->model = audibleradius > 0 ? DM_LINEAR : DM_DEFAULT; // use linear model when radius is configured
+    uses = 0;
+    muted = false;
+}
+
+void soundconfig::onattach()
+{
+    uses++;
+}
+
+void soundconfig::ondetach()
+{
+    uses--;
+}
+
+vector<soundconfig> gamesounds, mapsounds;
+
+// camera
+camerareference::camerareference() 
+    : worldobjreference(WR_CAMERA)
+{
+
+}
+
+worldobjreference* camerareference::clone() const
+{
+    return new camerareference(*this);
+}
+
+const Vector3& camerareference::currentposition() const
+{
+    return camera1->origin;
+}
+
+bool camerareference::nodistance()
+{
+    return true;
+}
+
+bool camerareference::operator==(const worldobjreference &other)
+{
+    return type==other.type;
+}
+
+// physent
+
+physentreference::physentreference(physent *ref) : worldobjreference(WR_PHYSENT)
+{
+    // ASSERT(ref);
+    phys = ref;
+}
+
+worldobjreference *physentreference::clone() const
+{
+    return new physentreference(*this);
+}
+
+const Vector3& physentreference::currentposition() const
+{
+    return phys->origin;
+}
+
+bool physentreference::nodistance()
+{
+    return phys==camera1;
+}
+
+bool physentreference::operator==(const worldobjreference &other)
+{
+    return type==other.type && phys==((physentreference &)other).phys;
+}
+
+// entity
+
+entityreference::entityreference(entity *ref) : worldobjreference(WR_ENTITY)
+{
+    // ASSERT(ref);
+    ent = ref;
+}
+
+worldobjreference *entityreference::clone() const
+{
+    return new entityreference(*this);
+}
+const Vector3& entityreference::currentposition() const
+{
+    static Vector3 tmp;
+    tmp = Vector3(ent->x, ent->y, ent->z);
+    return tmp;
+}
+bool entityreference::nodistance() { return ent->attr3>0; }
+bool entityreference::operator==(const worldobjreference &other) { return type==other.type && ent==((entityreference &)other).ent; }
+
+// static
+staticreference::staticreference(const Vector3& ref) : worldobjreference(WR_STATICPOS)
+{
+    pos = ref;
+}
+
+worldobjreference *staticreference::clone() const
+{
+    return new staticreference(*this);
+}
+
+const Vector3& staticreference::currentposition() const
+{
+    return pos;
+}
+
+bool staticreference::nodistance()
+{
+    return false;
+}
+
+bool staticreference::operator==(const worldobjreference &other)
+{
+    return type==other.type && pos==((staticreference &)other).pos;
+}
+
+// audio manager
+SoundManager::SoundManager()
 {
     nosound = true;
     currentpitch = 1.0f;
@@ -21,10 +183,13 @@ audiomanager::audiomanager()
     context = NULL;
 }
 
-void audiomanager::initsound()
+SoundManager::~SoundManager()
 {
-    if(!audio)
-    {
+}
+
+void SoundManager::initsound()
+{
+    if(!audio) {
         conoutf("audio is disabled");
         return;
     }
@@ -34,17 +199,14 @@ void audiomanager::initsound()
     context = NULL;
 
     // list available devices
-    if(alcIsExtensionPresent(NULL, "ALC_ENUMERATION_EXT"))
-    {
+    if(alcIsExtensionPresent(NULL, "ALC_ENUMERATION_EXT")) {
         const ALCchar *devices = alcGetString(NULL, ALC_DEVICE_SPECIFIER);
-        if(devices)
-        {
+        if(devices) {
             string d;
             copystring(d, "Audio devices: ");
 
             // null separated device string
-            for(const ALchar *c = devices; c[strlen(c)+1]; c += strlen(c)+1)
-            {
+            for(const ALchar *c = devices; c[strlen(c)+1]; c += strlen(c)+1) {
                 if(c!=devices) concatstring(d, ", ");
                 concatstring(d, c);
             }
@@ -56,11 +218,9 @@ void audiomanager::initsound()
     const char *devicename = getalias("openaldevice");
     device = alcOpenDevice(devicename && devicename[0] ? devicename : NULL);
 
-    if(device)
-    {
+    if(device) {
         context = alcCreateContext(device, NULL);
-        if(context)
-        {
+        if(context) {
             alcMakeContextCurrent(context);
 
             alDistanceModel(AL_INVERSE_DISTANCE_CLAMPED);
@@ -70,10 +230,10 @@ void audiomanager::initsound()
             conoutf("Driver: %s", alGetString(AL_VERSION));
 
             // allocate OpenAL resources
-            sourcescheduler::instance().init(16);
+            SourceScheduler::instance().init(16);
 
             // let the stream get the first source from the scheduler
-            gamemusic = new oggstream();
+            gamemusic = new SoundLoader();
             if(!gamemusic->valid) DELETEP(gamemusic);
             setmusicvol(musicvol);
 
@@ -81,8 +241,7 @@ void audiomanager::initsound()
         }
     }
 
-    if(nosound)
-    {
+    if(nosound) {
         ALERR;
         if(context) alcDestroyContext(context);
         if(device) alcCloseDevice(device);
@@ -90,7 +249,7 @@ void audiomanager::initsound()
     }
 }
 
-void audiomanager::music(char *name, int millis, char *cmd)
+void SoundManager::music(char *name, int millis, char *cmd)
 {
     if(nosound) return;
     stopsound();
@@ -121,7 +280,7 @@ void audiomanager::music(char *name, int millis, char *cmd)
     }
 }
 
-void audiomanager::musicpreload(int id)
+void SoundManager::musicpreload(int id)
 {
     if(nosound) return;
     stopsound();
@@ -149,7 +308,7 @@ void audiomanager::musicpreload(int id)
     else setmusicvol(musicvol); // call "musicpreload -1" to ensure musicdonecmd runs - but it should w/o that
 }
 
-void audiomanager::musicsuggest(int id, int millis, bool rndofs) // play bg music if nothing else is playing
+void SoundManager::musicsuggest(int id, int millis, bool rndofs) // play bg music if nothing else is playing
 {
     if(nosound || !gamemusic) return;
     if(gamemusic->playing()) return;
@@ -170,31 +329,31 @@ void audiomanager::musicsuggest(int id, int millis, bool rndofs) // play bg musi
     else conoutf("could not open music: %s", name);
 }
 
-void audiomanager::musicfadeout(int id)
+void SoundManager::musicfadeout(int id)
 {
     if(nosound || !gamemusic) return;
     if(!gamemusic->playing() || !musics.inrange(id)) return;
     if(!strcmp(musics[id], gamemusic->name)) gamemusic->fadeout(lastmillis+1000, 1000);
 }
 
-void audiomanager::setmusicvol(int musicvol)
+void SoundManager::setmusicvol(int musicvol)
 {
     if(gamemusic) gamemusic->setvolume(musicvol > 0 ? musicvol/255.0f : 0);
 }
 
-void audiomanager::setlistenervol(int vol)
+void SoundManager::setlistenervol(int vol)
 {
     if(!nosound) alListenerf(AL_GAIN, vol/255.0f);
 }
 
-void audiomanager::registermusic(char *name)
+void SoundManager::registermusic(char *name)
 {
     if(nosound||!musicvol) return;
     if(!name || !name[0]) return;
     musics.add(newstring(name));
 }
 
-int audiomanager::findsound(char *name, int vol, vector<soundconfig> &sounds)
+int SoundManager::findsound(char *name, int vol, vector<soundconfig> &sounds)
 {
     loopv(sounds)
     {
@@ -203,7 +362,7 @@ int audiomanager::findsound(char *name, int vol, vector<soundconfig> &sounds)
     return -1;
 }
 
-int audiomanager::addsound(char *name, int vol, int maxuses, bool loop, vector<soundconfig> &sounds, bool load, int audibleradius)
+int SoundManager::addsound(char *name, int vol, int maxuses, bool loop, vector<soundconfig> &sounds, bool load, int audibleradius)
 {
     if(nosound) return -1;
     if(!soundvol) return -1;
@@ -226,14 +385,14 @@ int audiomanager::addsound(char *name, int vol, int maxuses, bool loop, vector<s
     return sounds.length()-1;
 }
 
-void audiomanager::preloadmapsound(entity &e, bool trydl)
+void SoundManager::preloadmapsound(entity &e, bool trydl)
 {
     if(e.type!=SOUND || !mapsounds.inrange(e.attr1)) return;
     sbuffer *buf = mapsounds[e.attr1].buf;
     if(!buf->load(trydl) && !trydl) conoutf("\f3failed to load sample %s", buf->name);
 }
 
-void audiomanager::preloadmapsounds(bool trydl)
+void SoundManager::preloadmapsounds(bool trydl)
 {
     loopv(ents)
     {
@@ -242,7 +401,7 @@ void audiomanager::preloadmapsounds(bool trydl)
     }
 }
 
-void audiomanager::applymapsoundchanges() // during map editing, drop all mapsounds so they can be re-added
+void SoundManager::applymapsoundchanges() // during map editing, drop all mapsounds so they can be re-added
 {
     loopv(locations)
     {
@@ -251,17 +410,19 @@ void audiomanager::applymapsoundchanges() // during map editing, drop all mapsou
     }
 }
 
-void audiomanager::setchannels(int num)
+void SoundManager::setchannels(int num)
 {
-    if(!nosound) sourcescheduler::instance().init(num);
+    if (!nosound) {
+        SourceScheduler::instance().init(num);
+    }
 };
 
-
-
 // called at game exit
-void audiomanager::soundcleanup()
+void SoundManager::soundcleanup()
 {
-    if(nosound) return;
+    if (nosound) {
+        return;
+    }
 
     // destroy consuming code
     stopsound();
@@ -272,7 +433,7 @@ void audiomanager::soundcleanup()
     bufferpool.clear();
 
     // kill scheduler
-    sourcescheduler::instance().reset();
+    SourceScheduler::instance().reset();
 
     // shutdown openal
     alcMakeContextCurrent(NULL);
@@ -281,14 +442,14 @@ void audiomanager::soundcleanup()
 }
 
 // clear world-related sounds, called on mapchange
-void audiomanager::clearworldsounds(bool fullclean)
+void SoundManager::clearworldsounds(bool fullclean)
 {
     stopsound();
     if(fullclean) mapsounds.shrink(0);
     locations.deleteworldobjsounds();
 }
 
-void audiomanager::mapsoundreset()
+void SoundManager::mapsoundreset()
 {
     mapsounds.shrink(0);
     locations.deleteworldobjsounds();
@@ -297,16 +458,17 @@ void audiomanager::mapsoundreset()
 VARP(footsteps, 0, 1, 1);
 VARP(localfootsteps, 0, 1, 1);
 
-void audiomanager::updateplayerfootsteps(playerent *p)
+void SoundManager::updateplayerfootsteps(playerent *p)
 {
-    if(!p) return;
+    if (!p) {
+        return;
+    }
 
     const int footstepradius = 20;
 
     // find existing footstep sounds
     physentreference ref(p);
-    location *locs[] =
-    {
+    location *locs[] = {
         locations.find(S_FOOTSTEPS, &ref, gamesounds),
         locations.find(S_FOOTSTEPSCROUCH, &ref, gamesounds),
         locations.find(S_WATERFOOTSTEPS, &ref, gamesounds),
@@ -314,7 +476,7 @@ void audiomanager::updateplayerfootsteps(playerent *p)
     };
 
     bool local = (p == camera1);
-    bool inrange = footsteps && (local || (camera1->o.dist(p->o) < footstepradius));
+    bool inrange = footsteps && (local || (camera1->origin.dist(p->origin) < footstepradius));
 
     if(!footsteps || (local && !localfootsteps) || !inrange || p->state != CS_ALIVE || lastmillis-p->lastpain < 300 || (!p->onfloor && p->timeinair>50) || (!p->move && !p->strafe) || p->inwater)
     {
@@ -327,18 +489,17 @@ void audiomanager::updateplayerfootsteps(playerent *p)
             l->drop();
         }
     }
-    else
-    {
+    else {
         // play footsteps
 
         int grounddist;
-        if( ((int)p->o.x) >= 0 && ((int)p->o.y) >= 0 && ((int)p->o.x) < ssize && ((int)p->o.y) < ssize) { // sam's fix to the sound crash
-            grounddist = hdr.waterlevel-S((int)p->o.x, (int)p->o.y)->floor;
+        if( ((int)p->origin.x) >= 0 && ((int)p->origin.y) >= 0 && ((int)p->origin.x) < ssize && ((int)p->origin.y) < ssize) { // sam's fix to the sound crash
+            grounddist = hdr.waterlevel-S((int)p->origin.x, (int)p->origin.y)->floor;
         }else{
             grounddist = 0;
         }
 //        int grounddist = hdr.waterlevel-S((int)p->o.x, (int)p->o.y)->floor;
-        bool water = p->o.z-p->eyeheight+0.25f<hdr.waterlevel;
+        bool water = p->origin.z-p->eyeheight+0.25f<hdr.waterlevel;
         if(water && grounddist>p->eyeheight) return; // don't play step sound when jumping into water
 
         int stepsound;
@@ -365,7 +526,7 @@ void audiomanager::updateplayerfootsteps(playerent *p)
 }
 
 // manage looping sounds
-location *audiomanager::updateloopsound(int sound, bool active, float vol)
+location *SoundManager::updateloopsound(int sound, bool active, float vol)
 {
     location *l = locations.find(sound, NULL, gamesounds);
     if(!l && active) l = _playsound(sound, camerareference(), SP_HIGH, 0.0f, true);
@@ -376,7 +537,7 @@ location *audiomanager::updateloopsound(int sound, bool active, float vol)
 
 VARP(mapsoundrefresh, 0, 10, 1000);
 
-void audiomanager::mutesound(int n, int off)
+void SoundManager::mutesound(int n, int off)
 {
     bool mute = (off == 0);
     if(!gamesounds.inrange(n))
@@ -387,17 +548,17 @@ void audiomanager::mutesound(int n, int off)
     gamesounds[n].muted = mute;
 }
 
-void audiomanager::unmuteallsounds()
+void SoundManager::unmuteallsounds()
 {
     loopv(gamesounds) gamesounds[i].muted = false;
 }
 
-int audiomanager::soundmuted(int n)
+int SoundManager::soundmuted(int n)
 {
     return gamesounds.inrange(n) && !gamesounds[n].muted ? 0 : 1;
 }
 
-void audiomanager::writesoundconfig(stream *f)
+void SoundManager::writesoundconfig(stream *f)
 {
     bool wrotesound = false;
     loopv(gamesounds)
@@ -414,79 +575,16 @@ void audiomanager::writesoundconfig(stream *f)
     }
 }
 
-void voicecom(char *sound, char *text)
-{
-    if(!sound || !sound[0]) return;
-    if(!text || !text[0]) return;
-    static int last = 0;
-    if(!last || lastmillis-last > 2000)
-    {
-        extern int voicecomsounds;
-        defformatstring(soundpath)("voicecom/%s", sound);
-        int s = audiomgr.findsound(soundpath, 0, gamesounds);
-        if(s < 0 || s < S_AFFIRMATIVE || s >= S_NULL) return;
-        if(voicecomsounds>0) audiomgr.playsound(s, SP_HIGH);
-        if(s >= S_NICESHOT) // public
-        {
-            addmsg(SV_VOICECOM, "ri", s);
-            toserver(text);
-        }
-        else // team
-        {
-            addmsg(SV_VOICECOMTEAM, "ri", s);
-            defformatstring(teamtext)("%c%s", '%', text);
-            toserver(teamtext);
-        }
-        last = lastmillis;
-    }
-}
-
-COMMAND(voicecom, "ss");
-
-void soundtest()
-{
-    loopi(S_NULL) audiomgr.playsound(i, rnd(SP_HIGH+1));
-}
-
-COMMAND(soundtest, "");
-
-// sound configuration
-
-soundconfig::soundconfig(sbuffer *b, int vol, int maxuses, bool loop, int audibleradius)
-{
-    buf = b;
-    this->vol = vol > 0 ? vol : 100;
-    this->maxuses = maxuses;
-    this->loop = loop;
-    this->audibleradius = audibleradius;
-    this->model = audibleradius > 0 ? DM_LINEAR : DM_DEFAULT; // use linear model when radius is configured
-    uses = 0;
-    muted = false;
-}
-
-void soundconfig::onattach()
-{
-    uses++;
-}
-
-void soundconfig::ondetach()
-{
-    uses--;
-}
-
-vector<soundconfig> gamesounds, mapsounds;
-
-void audiomanager::detachsounds(playerent *owner)
+void SoundManager::detachsounds(playerent *owner)
 {
     if(nosound) return;
     // make all dependent locations static
-    locations.replaceworldobjreference(physentreference(owner), staticreference(owner->o));
+    locations.replaceworldobjreference(physentreference(owner), staticreference(owner->origin));
 }
-
 
 VARP(maxsoundsatonce, 0, 32, 100);
 
-location *audiomanager::_playsound(int n, const worldobjreference &r, int priority, float offset, bool loop)
+location *SoundManager::_playsound(int n, const worldobjreference &r, int priority, float offset, bool loop)
 {
     if(nosound || !soundvol) return NULL;
     if(soundmuted(n)) return NULL;
@@ -518,12 +616,17 @@ location *audiomanager::_playsound(int n, const worldobjreference &r, int priori
     return loc;
 }
 
-void audiomanager::playsound(int n, int priority) { _playsound(n, camerareference(), priority); }
-void audiomanager::playsound(int n, physent *p, int priority) { if(p) _playsound(n, physentreference(p), priority); }
-void audiomanager::playsound(int n, entity *e, int priority) { if(e) _playsound(n, entityreference(e), priority); }
-void audiomanager::playsound(int n, const vec *v, int priority) { if(v) _playsound(n, staticreference(*v), priority); }
+void SoundManager::playsound(int n, int priority) { _playsound(n, camerareference(), priority); }
+void SoundManager::playsound(int n, physent *p, int priority) { if(p) _playsound(n, physentreference(p), priority); }
+void SoundManager::playsound(int n, entity *e, int priority) { if(e) _playsound(n, entityreference(e), priority); }
+void SoundManager::playsound(int n, const Vector3* v, int priority)
+{
+    if (v) {
+        _playsound(n, staticreference(*v), priority);
+    }
+}
 
-void audiomanager::playsoundname(char *s, const vec *loc, int vol)
+void SoundManager::playsoundname(char *s, const Vector3* loc, int vol)
 {
     if(!nosound) return;
 
@@ -533,7 +636,7 @@ void audiomanager::playsoundname(char *s, const vec *loc, int vol)
     playsound(id, loc, SP_NORMAL);
 }
 
-void audiomanager::playsoundc(int n, physent *p, int priority)
+void SoundManager::playsoundc(int n, physent *p, int priority)
 {
     if(p && p!=player1) playsound(n, p, priority);
     else
@@ -543,7 +646,7 @@ void audiomanager::playsoundc(int n, physent *p, int priority)
     }
 }
 
-void audiomanager::stopsound()
+void SoundManager::stopsound()
 {
     if(nosound) return;
     DELETEA(musicdonecmd);
@@ -553,8 +656,7 @@ void audiomanager::stopsound()
 VARP(heartbeat, 0, 0, 99);
 
 // main audio update routine
-
-void audiomanager::updateaudio()
+void SoundManager::updateaudio()
 {
     if(nosound) return;
 
@@ -573,7 +675,7 @@ void audiomanager::updateaudio()
     }
 
     // water
-    bool underwater = /*alive &&*/ firstperson && hdr.waterlevel>player1->o.z+player1->aboveeye;
+    bool underwater = /*alive &&*/ firstperson && hdr.waterlevel>player1->origin.z+player1->aboveeye;
     updateloopsound(S_UNDERWATER, underwater);
 
     // tinnitus
@@ -606,12 +708,12 @@ void audiomanager::updateaudio()
         loopv(ents)
         {
             entity &e = ents[i];
-            vec o(e.x, e.y, e.z);
+            Vector3 o(e.x, e.y, e.z);
             if(e.type!=SOUND) continue;
 
             int sound = e.attr1;
             int radius = e.attr2;
-            bool hearable = (radius==0 || camera1->o.dist(o)<radius);
+            bool hearable = (radius==0 || camera1->origin.dist(o)<radius);
             entityreference entref(&e);
 
             // search existing sound loc
@@ -649,123 +751,20 @@ void audiomanager::updateaudio()
     }
 
     // listener
-    vec o[2];
+    Vector3 o[2];
     o[0].x = (float)(cosf(RAD*(camera1->yaw-90)));
     o[0].y = (float)(sinf(RAD*(camera1->yaw-90)));
     o[0].z = 0.0f;
     o[1].x = o[1].y = 0.0f;
     o[1].z = -1.0f;
     alListenerfv(AL_ORIENTATION, (ALfloat *) &o);
-    alListenerfv(AL_POSITION, (ALfloat *) &camera1->o);
+    alListenerfv(AL_POSITION, (ALfloat *) &camera1->origin);
 
     alcProcessContext(context);
 }
 
-// binding of sounds to the 3D world
-
-// camera
-
-camerareference::camerareference() : worldobjreference(WR_CAMERA) {}
-
-worldobjreference *camerareference::clone() const
-{
-    return new camerareference(*this);
-}
-
-const vec &camerareference::currentposition() const
-{
-    return camera1->o;
-}
-
-bool camerareference::nodistance()
-{
-    return true;
-}
-
-bool camerareference::operator==(const worldobjreference &other)
-{
-    return type==other.type;
-}
-
-// physent
-
-physentreference::physentreference(physent *ref) : worldobjreference(WR_PHYSENT)
-{
-    // ASSERT(ref);
-    phys = ref;
-}
-
-worldobjreference *physentreference::clone() const
-{
-    return new physentreference(*this);
-}
-
-const vec &physentreference::currentposition() const
-{
-    return phys->o;
-}
-
-bool physentreference::nodistance()
-{
-    return phys==camera1;
-}
-
-bool physentreference::operator==(const worldobjreference &other)
-{
-    return type==other.type && phys==((physentreference &)other).phys;
-}
-
-// entity
-
-entityreference::entityreference(entity *ref) : worldobjreference(WR_ENTITY)
-{
-    // ASSERT(ref);
-    ent = ref;
-}
-
-worldobjreference *entityreference::clone() const
-{
-    return new entityreference(*this);
-}
-const vec &entityreference::currentposition() const
-{
-    static vec tmp;
-    tmp = vec(ent->x, ent->y, ent->z);
-    return tmp;
-}
-bool entityreference::nodistance() { return ent->attr3>0; }
-bool entityreference::operator==(const worldobjreference &other) { return type==other.type && ent==((entityreference &)other).ent; }
-
-// static
-
-staticreference::staticreference(const vec &ref) : worldobjreference(WR_STATICPOS)
-{
-    pos = ref;
-}
-
-worldobjreference *staticreference::clone() const
-{
-    return new staticreference(*this);
-}
-
-const vec &staticreference::currentposition() const
-{
-    return pos;
-}
-
-bool staticreference::nodistance()
-{
-    return false;
-}
-
-bool staticreference::operator==(const worldobjreference &other)
-{
-    return type==other.type && pos==((staticreference &)other).pos;
-}
-
 // instance
-
-audiomanager audiomgr;
+SoundManager audiomgr;
 
 COMMANDF(sound, "i", (int *n)
 {

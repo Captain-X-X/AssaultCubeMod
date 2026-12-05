@@ -11,7 +11,7 @@
 #include "physics.h"
 
 //  i dont like this include.
-#include "client/client.h"
+#include "client/Client.h"
 
 VARP(dynshadowsize, 4, 5, 8);
 VARP(aadynshadow, 0, 2, 3);

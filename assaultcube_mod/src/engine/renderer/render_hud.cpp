@@ -1,27 +1,31 @@
 // renderhud.cpp: HUD rendering
 #include "pch.h"
 
+#include "world/World.h"
+#include "world/WorldEditing.h"
+
 #include "api/gl/Texture.h"
 
 #include "render_hud.h"
 #include "render_text.h"
 #include "world_ocull.h"
-#include "world.h"
 #include "world_render.h"
 
-#include "client/client.h"
+#include "client/Client.h"
 #include "client/clientgame.h"
-#include "editing.h"
 #include "menus.h"
 #include "docs.h"
 #include "scoreboard.h"
-#include "server/server.h"
+#include "server/Server.h"
+#include "physics.h"
 
 extern int mapdims[8];
 
-void drawicon(Texture *tex, float x, float y, float s, int col, int row, float ts)
+void drawicon(Texture* tex, float x, float y, float s, int col, int row, float ts)
 {
-    if(tex && tex->getWidth() == tex->getHeight()) quad(tex->getId(), x, y, s, ts*col, ts*row, ts);
+    if (tex && tex->getWidth() == tex->getHeight()) {
+        quad(tex->getId(), x, y, s, ts*col, ts*row, ts);
+    }
 }
 
 inline void turn_on_transparency(int alpha = 255)
@@ -34,9 +38,10 @@ inline void turn_on_transparency(int alpha = 255)
 void drawequipicon(float x, float y, int col, int row, float blend)
 {
     static Texture *tex = NULL;
-    if(!tex) tex = g_TextureMgr.load("packages/misc/items.png", 4);
-    if(tex)
-    {
+    if (!tex) {
+        tex = g_TextureMgr.load("packages/misc/items.png", 4);
+    }
+    if(tex) {
         turn_on_transparency();
         drawicon(tex, x, y, 120, col, row, 1/4.0f);
         glDisable(GL_BLEND);
@@ -48,9 +53,10 @@ VARP(radarentsize, 4, 12, 64);
 void drawradaricon(float x, float y, float s, int col, int row)
 {
     static Texture *tex = NULL;
-    if(!tex) tex = g_TextureMgr.load("packages/misc/radaricons.png", 3);
-    if(tex)
-    {
+    if (!tex) {
+        tex = g_TextureMgr.load("packages/misc/radaricons.png", 3);
+    }
+    if(tex) {
         glEnable(GL_BLEND);
         drawicon(tex, x, y, s, col, row, 1/4.0f);
         glDisable(GL_BLEND);
@@ -64,26 +70,31 @@ void drawctficon(float x, float y, float s, int col, int row, float ts, int alph
     if(!htftex) htftex = g_TextureMgr.load("packages/misc/htficons.png", 3);
     if(!ktftex) ktftex = g_TextureMgr.load("packages/misc/ktficons.png", 3);
     glColor4ub(255, 255, 255, alpha);
-    if(m_htf)
-    {
-        if(htftex) drawicon(htftex, x, y, s, col, row, ts);
+    
+    if(m_htf) {
+        if (htftex) {
+            drawicon(htftex, x, y, s, col, row, ts);
+        }
     }
-    else if(m_ktf)
-    {
-        if(ktftex) drawicon(ktftex, x, y, s, col, row, ts);
+    else if(m_ktf) {
+        if(ktftex) {
+            drawicon(ktftex, x, y, s, col, row, ts);
+        }
     }
-    else
-    {
-        if(ctftex) drawicon(ctftex, x, y, s, col, row, ts);
+    else {
+        if (ctftex) {
+            drawicon(ctftex, x, y, s, col, row, ts);
+        }
     }
 }
 
 void drawvoteicon(float x, float y, int col, int row, bool noblend)
 {
     static Texture *tex = NULL;
-    if(!tex) tex = g_TextureMgr.load("packages/misc/voteicons.png", 3);
-    if(tex)
-    {
+    if (!tex) {
+        tex = g_TextureMgr.load("packages/misc/voteicons.png", 3);
+    }
+    if (tex) {
         if(noblend) glDisable(GL_BLEND);
         else turn_on_transparency(); // if(transparency && !noblend)
         drawicon(tex, x, y, 240, col, row, 1/2.0f);
@@ -105,90 +116,6 @@ VARP(hidehudequipment, 0, 0, 1);
 VARP(hideconsole, 0, 0, 1);
 VARP(hidespecthud, 0, 0, 1);
 VAR(showmap, 0, 0, 1);
-
-
-//shotty::
-/*
-VAR(showsgpat, 0, 0, 1);
-
-void drawsgpat(int w, int h)
-{
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_TEXTURE_2D);
-    glColor3ub(0, 0, 0);
-    float sz = min(VIRTW, VIRTH),
-    x1 = VIRTW/2 - sz/2,
-    x2 = VIRTW/2 + sz/2,
-    y1 = VIRTH/2 - sz/2,
-    y2 = VIRTH/2 + sz/2,
-    border = (512 - 64*2)/512.0f;
-    glBegin(GL_TRIANGLE_FAN);
-    glVertex2f(x1 + 0.5f*sz, y1 + 0.5f*sz);
-    int rgbcv = 0;
-    loopi(8+1)
-    {
-        // if((i%3)==0) { glColor3ub(rgbcv,rgbcv,rgbcv); rgbcv += 4; //rgbcv -= 255/(8+1); }
-        if(i%2) glColor3ub(64,64,64); else glColor3ub(32,32,32);
-        float c = 0.5f*(1 + border*cosf(i*2*M_PI/8.0f)), s = 0.5f*(1 + border*sinf(i*2*M_PI/8.0f));
-        glVertex2f(x1 + c*sz, y1 + s*sz);
-    }
-    glColor3ub(255,255,255);
-    glEnd();
-
-    glDisable(GL_BLEND);
-
-    rgbcv = 32;
-    glBegin(GL_TRIANGLE_STRIP);
-    loopi(8+1)
-    {
-        // if((i%3)==0) { glColor3ub(rgbcv,rgbcv,rgbcv); //,128); rgbcv += 8; //rgbcv -= 255/(8+1); }
-        if(i%2) glColor3ub(16,16,16); else glColor3ub(32,32,32);
-        float c = 0.5f*(1 + border*cosf(i*2*M_PI/8.0f)), s = 0.5f*(1 + border*sinf(i*2*M_PI/8.0f));
-        glVertex2f(x1 + c*sz, y1 + s*sz);
-        c = c < 0.4f ? 0 : (c > 0.6f ? 1 : 0.5f);
-        s = s < 0.4f ? 0 : (s > 0.6f ? 1 : 0.5f);
-        glVertex2f(x1 + c*sz, y1 + s*sz);
-    }
-    glColor3ub(255,255,255);
-    glEnd();
-
-    glEnable(GL_TEXTURE_2D);
-    static Texture *pattex = NULL;
-    if(!pattex) pattex = g_TextureMgr.load("packages/misc/sgpat.png", 4);
-    loopk(3)
-    {
-        switch(k)
-        {
-            case 0:  glColor3ub(  32, 250, 250); break; // center
-            case 1:  glColor3ub( 250,  64,  64); break; // middle
-            case 2:  glColor3ub( 250, 250,  64); break; // outer
-            default: glColor3ub( 255, 255, 255); break;
-        }
-        extern sgray pat[SGRAYS*3];
-        int j = k * SGRAYS;
-        loopi(SGRAYS)
-        {
-            if(pattex)
-            {
-                vec p = pat[j+i].rv;
-                int ppx = VIRTW/2 + p.x*(sz/2);
-                int ppy = VIRTH/2 + p.y*(sz/2);
-                drawicon(pattex, ppx, ppy, 16, 1, 1, 1);
-            }
-        }
-    }
-    glEnable(GL_BLEND);
-    /\*
-     // 2011may31: dmg/hits output comes upon each shot, let the pattern be shown "pure"
-     extern int lastsgs_hits;
-     extern int lastsgs_dmgt;
-     //draw_textf("H: %d DMG: %d", 8, 32, lastsgs_hits, lastsgs_dmgt);
-     defformatstring(t2show4hitdmg)("H: %d DMG: %d", lastsgs_hits, lastsgs_dmgt);
-     draw_text(t2show4hitdmg, VIRTW/2-text_width(t2show4hitdmg), VIRTH/2-3*FONTH/4);
-     *\/
-}
-*/
-//::shotty
 
 void drawscope(bool preload)
 {
@@ -305,7 +232,6 @@ void loadcrosshair(char *c, char *name)
  
     crosshairs[n] = loadcrosshairtexture(c);
 }
-
 COMMAND(loadcrosshair, "ss");
 
 void drawcrosshair(playerent *p, int n, Vector4* c, float size)
@@ -359,7 +285,7 @@ void updatedmgindicator(Vector3& attack)
         d.x = (float)(cosf(RAD*(player1->yaw-90+(i*90))));
         d.y = (float)(sinf(RAD*(player1->yaw-90+(i*90))));
         d.z = 0.0f;
-        d.add(player1->o);
+        d.add(player1->origin);
         float dist = d.dist(attack);
         if(dist < bestdist || bestdir==-1)
         {
@@ -518,11 +444,11 @@ bool insideradar(const Vector3& centerpos, float radius, const Vector3& o)
 
 bool isattacking(playerent *p) { return lastmillis-p->lastaction < 500; }
 
-vec getradarpos()
+Vector3 getradarpos()
 {
     float radarviewsize = VIRTH/6;
     float overlaysize = radarviewsize*4.0f/3.25f;
-    return vec(VIRTW-10-VIRTH/28-overlaysize, 10+VIRTH/52, 0);
+    return Vector3(VIRTW-10-VIRTH/28-overlaysize, 10+VIRTH/52, 0);
 }
 
 VARP(showmapbackdrop, 0, 0, 2);
@@ -574,14 +500,14 @@ void drawradar_showmap(playerent *p, int w, int h)
 
     vec mdd = vec(mapdims[0]-offx, mapdims[1]-offy, 0);
     vec cod(offx, offy, 0);
-    vec ppv = vec(p->o).sub(mdd).mul(coordtrans);
+    vec ppv = vec(p->origin).sub(mdd).mul(coordtrans);
 
     if(team_isactive(p->team)) drawradarent(ppv.x, ppv.y, p->yaw, p->state==CS_ALIVE ? (isattacking(p) ? 2 : 0) : 1, 2, iconsize, isattacking(p), "%s", colorname(p)); // local player
     loopv(players) // other players
     {
         playerent *pl = players[i];
         if(!pl || pl==p || !isteam(p->team, pl->team) || !team_isactive(pl->team)) continue;
-        vec rtmp = vec(pl->o).sub(mdd).mul(coordtrans);
+        vec rtmp = vec(pl->origin).sub(mdd).mul(coordtrans);
         drawradarent(rtmp.x, rtmp.y, pl->yaw, pl->state==CS_ALIVE ? (isattacking(pl) ? 2 : 0) : 1, team_base(pl->team), iconsize, isattacking(pl), "%s", colorname(pl));
     }
     if(m_flags)
@@ -610,7 +536,7 @@ void drawradar_showmap(playerent *p, int w, int h)
                 vec apos(d2c, -d2c, 0);
                 if(f.actor)
                 {
-                    apos.add(f.actor->o);
+                    apos.add(f.actor->origin);
                     bool tm = i != team_base(p->team);
                     if(m_htf) tm = !tm;
                     else if(m_ktf) tm = true;
@@ -640,24 +566,23 @@ void drawradar_vicinity(playerent *p, int w, int h)
     if(!gdim) { gdim = ssize/2; offd = 0; }
     float offx = gdim==mapdims[5]?offd:0;
     float offy = gdim==mapdims[4]?offd:0;
-    vec rtr = vec(mapdims[0]-offx, mapdims[1]-offy, 0);
-    vec rsd = vec(mapdims[0]+mapdims[4]/2, mapdims[1]+mapdims[5]/2, 0);
+    Vector3 rtr = Vector3(mapdims[0]-offx, mapdims[1]-offy, 0);
+    Vector3 rsd = Vector3(mapdims[0]+mapdims[4]/2, mapdims[1]+mapdims[5]/2, 0);
     float d2s = radarheight/2.0f;
     glColor3f(1.0f, 1.0f, 1.0f);
     glPushMatrix();
-    vec centerpos(VIRTW-halfviewsize-72, halfviewsize+64, 0);
+    Vector3 centerpos(VIRTW-halfviewsize-72, halfviewsize+64, 0);
     glTranslatef(centerpos.x, centerpos.y, 0);
     glRotatef(-camera1->yaw, 0, 0, 1);
     glTranslatef(-halfviewsize, -halfviewsize, 0);
-    vec d4rc = vec(p->o).sub(rsd).normalize().mul(0);
-    vec usecenter = vec(p->o).sub(rtr).sub(d4rc);
-    if(showradarvalues)
-    {
+    Vector3 d4rc = Vector3(p->origin).sub(rsd).normalize().mul(0);
+    Vector3 usecenter = Vector3(p->origin).sub(rtr).sub(d4rc);
+    if(showradarvalues) {
         conoutf("vicinity @ gdim = %d | scaleh = %.2f", gdim, scaleh);
         conoutf("offd: %.2f [%.2f:%.2f]", offd, offx, offy);
         conoutf("RTR: %.2f %.2f", rtr.x, rtr.y);
         conoutf("RSD: %.2f %.2f", rsd.x, rsd.y);
-        conoutf("P.O: %.2f %.2f", p->o.x, p->o.y);
+        conoutf("P.O: %.2f %.2f", p->origin.x, p->origin.y);
         conoutf("U4C: %.2f %.2f | %.2f %.2f", usecenter.x, usecenter.y, usecenter.x/gdim, usecenter.y/gdim);
         //showradarvalues = 0;
     }
@@ -669,16 +594,14 @@ void drawradar_vicinity(playerent *p, int w, int h)
     {
         playerent *pl = players[i];
         if(!pl || pl==p || !isteam(p->team, pl->team) || !team_isactive(pl->team)) continue;
-        vec rtmp = vec(pl->o).sub(p->o);
+        Vector3 rtmp = Vector3(pl->origin).sub(p->origin);
         bool isok = rtmp.magnitude() < d2s;
-        if(isok)
-        {
+        if(isok) {
             rtmp.mul(scaled);
             drawradarent(rtmp.x, rtmp.y, pl->yaw, pl->state==CS_ALIVE ? (isattacking(pl) ? 2 : 0) : 1, team_base(pl->team), iconsize, isattacking(pl), "%s", colorname(pl));
         }
     }
-    if(m_flags)
-    {
+    if(m_flags) {
         glColor4f(1.0f, 1.0f, 1.0f, (sinf(lastmillis / 100.0f) + 1.0f) / 2.0f);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         float d2c = 1.6f * radarentsize/16.0f;
@@ -688,18 +611,15 @@ void drawradar_vicinity(playerent *p, int w, int h)
             entity *e = f.flagent;
             if(!e) continue;
             if(e->x == -1 && e-> y == -1) continue; // flagdummies
-            vec pos = vec(e->x, e->y, 0).sub(p->o);
-            vec cpos = vec(f.pos.x, f.pos.y, f.pos.z).sub(p->o);
+            Vector3 pos = Vector3(e->x, e->y, 0).sub(p->origin);
+            Vector3 cpos = Vector3(f.pos.x, f.pos.y, f.pos.z).sub(p->origin);
             //if(showradarvalues) { conoutf("dist2F[%d]: %.2f|%.2f || %.2f|%.2f", i, pos.x, pos.y, cpos.x, cpos.y); }
-            if(pos.magnitude() < d2s)
-            {
+            if (pos.magnitude() < d2s) {
                 pos.mul(scaled);
                 drawradarent(pos.x, pos.y, 0, m_ktf ? 2 : f.team, 3, iconsize, false); // draw bases [circle doesn't need rotating]
             }
-            if(f.state!=CTFF_STOLEN && !(m_ktf && f.state == CTFF_IDLE))
-            {
-                if(cpos.magnitude() < d2s)
-                {
+            if(f.state!=CTFF_STOLEN && !(m_ktf && f.state == CTFF_IDLE)) {
+                if(cpos.magnitude() < d2s) {
                     cpos.mul(scaled);
                     float flgoff=radarentsize/0.68f;
                     float ryaw=(camera1->yaw-45)*(2*PI/360);
@@ -709,18 +629,15 @@ void drawradar_vicinity(playerent *p, int w, int h)
                 }
             }
             if(m_ktf && f.state == CTFF_IDLE) continue;
-            if(f.state==CTFF_STOLEN)
-            {
-                vec apos(d2c, -d2c, 0);
-                if(f.actor)
-                {
-                    apos.add(f.actor->o);
+            if(f.state==CTFF_STOLEN) {
+                Vector3 apos(d2c, -d2c, 0);
+                if (f.actor) {
+                    apos.add(f.actor->origin);
                     bool tm = i != team_base(p->team);
                     if(m_htf) tm = !tm;
                     else if(m_ktf) tm = true;
-                    if(tm)
-                    {
-                        apos.sub(p->o);
+                    if(tm) {
+                        apos.sub(p->origin);
                         if(apos.magnitude() < d2s)
                         {
                             apos.mul(scaled);
@@ -784,8 +701,7 @@ void damageblend(int n)
 
 void drawmedals(float x, float y, int col, int row, Texture *tex)
 {
-    if(tex)
-    {
+    if(tex) {
         glPushAttrib(GL_COLOR_BUFFER_BIT);
         glDisable(GL_BLEND);
         drawicon(tex, x, y, 120, col, row, 1/4.0f);
@@ -796,6 +712,7 @@ const char *medal_str[] =
 {
     "Best Fragger", "Dude that dies a lot"
 }; //just some medals string tests, nothing serious
+
 extern bool medals_arrived;
 extern medalsst a_medals[END_MDS];
 void drawscores()
@@ -991,11 +908,11 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
                 draw_text(o_yw, VIRTW*2 - ( text_width(o_yw) + FONTH ), VIRTH*2 - 15*FONTH/2);
                 defformatstring(o_p)("%05.2f PIT", player1->pitch);
                 draw_text(o_p, VIRTW*2 - ( text_width(o_p) + FONTH ), VIRTH*2 - 13*FONTH/2);
-                defformatstring(o_x)("%05.2f X  ", player1->o.x);
+                defformatstring(o_x)("%05.2f X  ", player1->origin.x);
                 draw_text(o_x, VIRTW*2 - ( text_width(o_x) + FONTH ), VIRTH*2 - 11*FONTH/2);
-                defformatstring(o_y)("%05.2f Y  ", player1->o.y);
+                defformatstring(o_y)("%05.2f Y  ", player1->origin.y);
                 draw_text(o_y, VIRTW*2 - ( text_width(o_y) + FONTH ), VIRTH*2 - 9*FONTH/2);
-                defformatstring(o_z)("%05.2f Z  ", player1->o.z);
+                defformatstring(o_z)("%05.2f Z  ", player1->origin.z);
                 draw_text(o_z, VIRTW*2 - ( text_width(o_z) + FONTH ), VIRTH*2 - 7*FONTH/2);
                 popfont();
             }

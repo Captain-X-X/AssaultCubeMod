@@ -1,6 +1,7 @@
 #ifndef EDITING_H
 #define EDITING_H
-#include "cube.h"
+
+#include "World.h"
 
 void cursorupdate();
 void toggleedit(bool force = false);

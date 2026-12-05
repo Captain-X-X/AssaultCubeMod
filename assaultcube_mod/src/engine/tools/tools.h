@@ -41,45 +41,6 @@ static inline void swap(T &a, T &b)
     }
 #define DELETEA(p) if (p) { delete[] p; p = 0; }
 
-// #ifdef _DEBUG
-// #ifdef __GNUC__
-// #define ASSERT(c)      \
-//     if (!(c))          \
-//     {                  \
-//         asm("int $3"); \
-//     }
-// #else
-// #define ASSERT(c)   \
-//     if (!(c))       \
-//     {               \
-//         __asm int 3 \
-//     }
-// #endif
-
-// #include <iostream>
-// #define DEBUG(v)                                                                                                  \
-//     if (DEBUGCOND)                                                                                                \
-//     {                                                                                                             \
-//         std::cout << behindpath(__FILE__) << ":" << __LINE__ << " " << __FUNCTION__ << "(..) " << v << std::endl; \
-//     }
-// #define DEBUGVAR(v)                                                                                                              \
-//     if (DEBUGCOND)                                                                                                               \
-//     {                                                                                                                            \
-//         std::cout << behindpath(__FILE__) << ":" << __LINE__ << " " << __FUNCTION__ << "(..) " << #v << " = " << v << std::endl; \
-//     }
-// #else
-// #define DEBUG(v) \
-//     {            \
-//     }
-// #define DEBUGVAR(v) \
-//     {               \
-//     }
-// #define ASSERT(c) \
-//     if (c)        \
-//     {             \
-//     }
-// #endif
-
 #ifdef WIN32
 #ifdef M_PI
 #undef M_PI
@@ -110,7 +71,7 @@ void SVector_ReplaceWithLast(std::vector<T>& vec, const T& o)
 }
 
 #define MAXMAPNAMELEN 64
-inline bool validmapname(char *s)
+static inline bool validmapname(char *s)
 {
     if (strlen(s) > MAXMAPNAMELEN)
         return false;
@@ -128,73 +89,6 @@ inline bool validmapname(char *s)
 #define loopvk(v) for (int k = 0; k < (v).length(); k++)
 #define loopvrev(v) for (int i = (v).length() - 1; i >= 0; i--)
 #define loopvjrev(v) for (int j = (v).length() - 1; i >= 0; i--)
-
-struct packetbuf : ucharbuf
-{
-    ENetPacket *packet;
-    int growth;
-
-    packetbuf(ENetPacket *packet) : ucharbuf(packet->data, packet->dataLength), packet(packet), growth(0) {}
-    packetbuf(int growth, int pflags = 0) : growth(growth)
-    {
-        packet = enet_packet_create(NULL, growth, pflags);
-        buf = (uchar *)packet->data;
-        maxlen = packet->dataLength;
-    }
-    ~packetbuf() { cleanup(); }
-
-    void reliable() { packet->flags |= ENET_PACKET_FLAG_RELIABLE; }
-
-    void resize(int n)
-    {
-        enet_packet_resize(packet, n);
-        buf = (uchar *)packet->data;
-        maxlen = packet->dataLength;
-    }
-
-    void checkspace(int n)
-    {
-        if (len + n > maxlen && packet && growth > 0)
-            resize(Maths::max(len + n, maxlen + growth));
-    }
-
-    ucharbuf subbuf(int sz)
-    {
-        checkspace(sz);
-        return ucharbuf::subbuf(sz);
-    }
-
-    void put(const uchar &val)
-    {
-        checkspace(1);
-        ucharbuf::put(val);
-    }
-
-    void put(const uchar *vals, int numvals)
-    {
-        checkspace(numvals);
-        ucharbuf::put(vals, numvals);
-    }
-
-    bool overwrote() const { return false; }
-
-    ENetPacket *finalize()
-    {
-        resize(len);
-        return packet;
-    }
-
-    void cleanup()
-    {
-        if (growth > 0 && packet && !packet->referenceCount)
-        {
-            enet_packet_destroy(packet);
-            packet = NULL;
-            buf = NULL;
-            len = maxlen = 0;
-        }
-    }
-};
 
 template <class T>
 struct bitbuf
@@ -387,7 +281,6 @@ extern const char *timestring(bool local = false, const char *fmt = NULL);
 extern const char *asctime();
 extern const char *numtime();
 
-extern struct mapstats *loadmapstats(const char *filename, bool getlayout);
 extern bool cmpb(void *b, int n, enet_uint32 c);
 extern bool cmpf(char *fn, enet_uint32 c);
 extern enet_uint32 adler(unsigned char *data, size_t len);

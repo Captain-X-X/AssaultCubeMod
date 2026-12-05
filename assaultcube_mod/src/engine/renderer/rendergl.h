@@ -1,6 +1,7 @@
 #ifndef RENDERGL_H
 #define RENDERGL_H
 #include "cube.h"
+#include "world/World.h"
 
 extern bool hasTE, hasMT, hasMDA, hasDRE, hasstencil, hasST2, hasSTW, hasSTS, hasAF;
 extern float cursordepth;

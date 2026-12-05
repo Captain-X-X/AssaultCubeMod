@@ -62,7 +62,7 @@ void CBotManager::Think()
     AddDebugText("m_sMaxAStarBots: %d", m_sMaxAStarBots);
     AddDebugText("m_sCurrentTriggerNr: %d", m_sCurrentTriggerNr);
     short x, y;
-    WaypointClass.GetNodeIndexes(player1->o, &x, &y);
+    WaypointClass.GetNodeIndexes(player1->origin, &x, &y);
     AddDebugText("x: %d y: %d", x, y);
 
     m_iFrameTime = lastmillis - m_iPrevTime;
@@ -839,8 +839,8 @@ void CBotManager::ViewBot()
 
     player1->state = CS_DEAD; // Fake dead
 
-    player1->o = m_pBotToView->o;
-    player1->o.z += 1.0f;
+    player1->origin = m_pBotToView->origin;
+    player1->origin.z += 1.0f;
     player1->yaw = m_pBotToView->yaw;
     player1->pitch = m_pBotToView->pitch;
     player1->roll = m_pBotToView->roll;
@@ -1056,7 +1056,7 @@ void drawbeamtobots()
     loopv(bots)
     {
         if (bots[i])
-            particle_trail(PART_SMOKE, 500, player1->o, bots[i]->o);
+            particle_trail(PART_SMOKE, 500, player1->origin, bots[i]->origin);
     }
 }
 
@@ -1195,7 +1195,7 @@ void drawbeamtocarrots()
         entity &e = ents[i];
         vec o = { e.x, e.y, S(e.x, e.y)->floor+player1->eyeheight };
         if ((e.type != CARROT) || !e.spawned) continue;
-        particle_trail(PART_SMOKE, 500, player1->o, o);
+        particle_trail(PART_SMOKE, 500, player1->origin, o);
     }
 }
 
@@ -1208,7 +1208,7 @@ void drawbeamtoteleporters()
         entity &e = ents[i];
         vec o = { e.x, e.y, S(e.x, e.y)->floor+player1->eyeheight };
         if (e.type != TELEPORT) continue;
-        particle_trail(PART_SMOKE, 500, player1->o, o);
+        particle_trail(PART_SMOKE, 500, player1->origin, o);
     }
 }
 
@@ -1217,7 +1217,7 @@ COMMAND(drawbeamtoteleporters, "");
 
 void telebot(void)
 {
-    vec dest = player1->o, forward, right, up;
+    vec dest = player1->origin, forward, right, up;
     vec angles(player1->pitch, player1->yaw, player1->roll);
     traceresult_s tr;
 
@@ -1225,7 +1225,7 @@ void telebot(void)
     forward.mul(4.0f);
     dest.add(forward);
 
-    TraceLine(player1->o, dest, player1, true, &tr);
+    TraceLine(player1->origin, dest, player1, true, &tr);
 
     if (!tr.collided)
     {
@@ -1233,7 +1233,7 @@ void telebot(void)
         loopv(bots)
         {
             if (!bots[i] || !bots[i]->pBot) continue;
-            bots[i]->o = tr.end;
+            bots[i]->origin = tr.end;
             bots[i]->resetinterp();
             break;
         }
@@ -1259,7 +1259,7 @@ void testvisible(int iDir)
         case 5: Dir = DOWN; break;
     }
 
-    vec from = player1->o;
+    vec from = player1->origin;
     from.z -= (player1->eyeheight - 1.25f);
     end = from;
     makevec(&angles, player1->pitch, player1->yaw, player1->roll);

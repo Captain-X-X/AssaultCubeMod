@@ -13,16 +13,25 @@
 #include "physics.h"
 #include "client/clientgame.h"
 #include "server/protocol.h"
-#include "editing.h"
+// #include "editing.h"
+
+// sound
+#include "sound/Sound.h"
 
 VAR(showclips, 0, 1, 1);
 VAR(showmodelclipping, 0, 0, 1);
 
 vector<entity> ents;
 vector<int> eh_ents; // edithide entities
-const char *entmdlnames[] =
-{
-    "pistolclips", "ammobox", "nade", "health", "helmet", "kevlar", "akimbo", "nades", //FIXME
+const char *entmdlnames[] = {
+    "pistolclips",
+    "ammobox",
+    "nade",
+    "health",
+    "helmet",
+    "kevlar",
+    "akimbo",
+    "nades", //FIXME
 };
 
 void renderent(entity &e)
@@ -186,7 +195,7 @@ void renderentities()
                 loopk(eh_ents.length()) if(eh_ents[k]==e.type) ice = true;
                 if(ice) continue;
                 vec v(e.x, e.y, e.z);
-                if(vec(v).sub(camera1->o).dot(camdir) < 0) continue;
+                if(vec(v).sub(camera1->origin).dot(camdir) < 0) continue;
                 //particle_splash(i == closest ? PART_ELIGHT : PART_ECLOSEST, 2, 40, v);
                 int sc = PART_ECARROT; // "carrot" (orange) - entity slot currently unused, possibly "reserved"
                 if(i==closest)
@@ -271,9 +280,9 @@ void renderentities()
             case CTFF_STOLEN:
                 if(f.actor && f.actor != player1)
                 {
-                    if(OUTBORD(f.actor->o.x, f.actor->o.y)) break;
+                    if(OUTBORD(f.actor->origin.x, f.actor->origin.y)) break;
                     defformatstring(path)("pickups/flags/small_%s%s", m_ktf ? "" : team_basestring(i), m_htf ? "_htf" : m_ktf ? "ktf" : "");
-                    g_ModelRender.renderModel(path, ANIM_FLAG|ANIM_START|ANIM_DYNALLOC, 0, 0, vec(f.actor->o).add(vec(0, 0, 0.3f+(sinf(lastmillis/100.0f)+1)/10)), lastmillis/2.5f, 0, 120.0f);
+                    g_ModelRender.renderModel(path, ANIM_FLAG|ANIM_START|ANIM_DYNALLOC, 0, 0, vec(f.actor->origin).add(vec(0, 0, 0.3f+(sinf(lastmillis/100.0f)+1)/10)), lastmillis/2.5f, 0, 120.0f);
                 }
                 break;
             case CTFF_INBASE:
@@ -346,7 +355,7 @@ void pickupeffects(int n, playerent *d)
         else audiomgr.playsound(is.sound, d);
     }
 
-    weapon *w = NULL;
+    Weapon* w = NULL;
     switch(e.type)
     {
         case I_AKIMBO: w = d->weapons[GUN_AKIMBO]; break;
@@ -430,9 +439,9 @@ void checkitems(playerent *d)
         if(e.type==LADDER)
         {
             if(OUTBORD(e.x, e.y)) continue;
-            vec v(e.x, e.y, d->o.z);
-            float dist1 = d->o.dist(v);
-            float dist2 = d->o.z - (S(e.x, e.y)->floor+eyeheight);
+            vec v(e.x, e.y, d->origin.z);
+            float dist1 = d->origin.dist(v);
+            float dist2 = d->origin.z - (S(e.x, e.y)->floor+eyeheight);
             if(dist1<1.5f && dist2<e.attr1) trypickup(i, d);
             continue;
         }
@@ -444,7 +453,7 @@ void checkitems(playerent *d)
         // simple 2d collision
         vec v(e.x, e.y, S(e.x, e.y)->floor+eyeheight);
         if(isitem(e.type)) v.z += e.attr1;
-        if(d->o.dist(v)<2.5f) trypickup(i, d);
+        if(d->origin.dist(v)<2.5f) trypickup(i, d);
     }
     if(m_flags) loopi(2)
     {
@@ -460,7 +469,7 @@ void checkitems(playerent *d)
         {
             vec v = f.pos;
             v.z = S(int(v.x), int(v.y))->floor + eyeheight;
-            if(d->o.dist(v)<2.5f) trypickupflag(i, d);
+            if(d->origin.dist(v)<2.5f) trypickupflag(i, d);
         }
     }
 }
@@ -584,9 +593,9 @@ void flagdropped(int flag, float x, float y, float z)
     bounceent p;
     p.plclipped = true;
     p.rotspeed = 0.0f;
-    p.o.x = x;
-    p.o.y = y;
-    p.o.z = z;
+    p.origin.x = x;
+    p.origin.y = y;
+    p.origin.z = z;
     p.vel.z = -0.8f;
     p.aboveeye = p.eyeheight = p.maxeyeheight = 0.4f;
     p.radius = 0.1f;
@@ -604,9 +613,9 @@ void flagdropped(int flag, float x, float y, float z)
     }
     if(f.actor) f.actor->cancollide = oldcancollide; // restore settings
 
-    f.pos.x = round(p.o.x);
-    f.pos.y = round(p.o.y);
-    f.pos.z = round(p.o.z);
+    f.pos.x = round(p.origin.x);
+    f.pos.y = round(p.origin.y);
+    f.pos.z = round(p.origin.z);
     if(f.pos.z < hdr.waterlevel) f.pos.z = (short) hdr.waterlevel;
     f.flagent->spawned = true;
     f.ack = true;

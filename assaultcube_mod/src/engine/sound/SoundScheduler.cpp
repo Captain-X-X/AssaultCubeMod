@@ -2,7 +2,10 @@
 // It keeps a set of reserved sources for each priority level to avoid running out of sources by floods of low-priority sounds.
 // Under load it uses priority and distance information to reassign its resources.
 
-#include "cube.h"
+#include "pch.h"
+#include "SoundScheduler.h"
+#include "Sound.h"
+#include "SoundPlayer.h"
 
 #define DEBUGCOND (audiodebug==1)
 
@@ -11,19 +14,21 @@ VARP(soundscheddistancescore, 0, 5, 1000);
 VARP(soundschedoldbonus, 0, 100, 1000);
 VARP(soundschedreserve, 0, 2, 100);
 
-sourcescheduler *sourcescheduler::inst;
+SourceScheduler g_instance;
 
-sourcescheduler::sourcescheduler()
+SourceScheduler::SourceScheduler()
 {
 }
 
-sourcescheduler &sourcescheduler::instance()
+SourceScheduler &SourceScheduler::instance()
 {
-    if(inst==NULL) inst = new sourcescheduler();
-    return *inst;
+    // if (inst == NULL) {
+    //     inst = new SourceScheduler();
+    // }
+    return g_instance;
 }
 
-void sourcescheduler::init(int numsoundchannels)
+void SourceScheduler::init(int numsoundchannels)
 {
     this->numsoundchannels = numsoundchannels;
     int newchannels = numsoundchannels - sources.length();
@@ -50,19 +55,18 @@ void sourcescheduler::init(int numsoundchannels)
     }
 }
 
-void sourcescheduler::reset()
+void SourceScheduler::reset()
 {
     loopv(sources) sources[i]->reset();
     sources.deletecontents();
 }
 
 // returns a free sound source (channel)
-// consuming code must call sourcescheduler::releasesource() after use
+// consuming code must call SourceScheduler::releasesource() after use
 
-source *sourcescheduler::newsource(int priority, const vec &o)
+source *SourceScheduler::newsource(int priority, const Vector3& o)
 {
-    if(!sources.length()) 
-    {
+    if(!sources.length()) {
         // DEBUG("empty source collection");
         return NULL;
     }
@@ -74,62 +78,54 @@ source *sourcescheduler::newsource(int priority, const vec &o)
     // DEBUGVAR(reserved);
     
     // search unused source
-    loopv(sources) 
-    {
-        if(!sources[i]->locked && reserved--<=0)
-        {
+    loopv(sources) {
+        if(!sources[i]->locked && reserved--<=0) {
             src = sources[i];
             // DEBUGVAR(src);
             break;
         }
     }
 
-    if(!src) 
-    {
+    if(!src) {
         // DEBUG("no empty source found");
 
         // low priority sounds can't replace others
-        if(SP_LOW==priority)
-        {
+        if (SP_LOW == priority) {
             // DEBUG("low prio sound aborted");
             return NULL;
         }
 
         // try replacing a used source
         // score our sound
-        const float dist = o.iszero() ? 0.0f : camera1->o.dist(o);
+        const float dist = o.iszero() ? 0.0f : camera1->origin.dist(o);
         const float score = (priority*soundschedpriorityscore) - (dist*soundscheddistancescore);
 
         // score other sounds
         float worstscore = 0.0f;
         source *worstsource = NULL;
 
-        loopv(sources)
-        {
+        loopv(sources) {
             source *s = sources[i];
             if(s->priority==SP_HIGHEST) continue; // highest priority sounds can't be replaced
             
-            const vec & otherpos = s->position();
-            float otherdist = otherpos.iszero() ? 0.0f : camera1->o.dist(otherpos);
+            const Vector3& otherpos = s->position();
+            float otherdist = otherpos.iszero() ? 0.0f : camera1->origin.dist(otherpos);
             float otherscore = (s->priority*soundschedpriorityscore) - (otherdist*soundscheddistancescore) + soundschedoldbonus;
-            if(!worstsource || otherscore < worstscore)
-            {
+            if(!worstsource || otherscore < worstscore) {
                 worstsource = s;
                 worstscore = otherscore;
             }
         }
 
         // pick worst source and replace it
-        if(worstsource && score>worstscore)
-        {
+        if (worstsource && score>worstscore) {
             src = worstsource;
             src->onreassign(); // inform previous owner about the take-over
             // DEBUG("replaced sound of same prio");
         }
     }
 
-    if(!src) 
-    {
+    if(!src) {
         // DEBUG("sound aborted, no channel takeover possible");
         return NULL;
     }
@@ -141,23 +137,17 @@ source *sourcescheduler::newsource(int priority, const vec &o)
 }
 
 // give source back to the pool
-void sourcescheduler::releasesource(source *src)
+void SourceScheduler::releasesource(source *src)
 {
-    // ASSERT(src);
-    // ASSERT(src->locked); // detect double release
-
-    if(!src) return;
-    
-    // DEBUG("unlocking source");
+    if (!src) {
+        return;
+    }
     
     src->unlock();
 
-    if(sources.length() > numsoundchannels)
-    {
+    if(sources.length() > numsoundchannels) {
         sources.removeobj(src);
         delete src;
         // DEBUG("source deleted");
     }
 }
-
-

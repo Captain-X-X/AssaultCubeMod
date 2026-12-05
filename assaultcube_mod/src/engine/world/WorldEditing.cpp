@@ -1,18 +1,19 @@
 // editing.cpp: most map editing commands go here, entity editing commands are in world.cpp
 
-#include "cube.h"
+#include "pch.h"
+#include "WorldEditing.h"
+#include "rndmap.h"
+#include "WorldIO.h"
 
-#include "client/client.h"
+#include "client/Client.h"
 #include "client/clientgame.h"
 #include "server/protocol.h"
 #include "physics.h"
+
+#include "renderer/rendergl.h"
 #include "renderer/world_light.h"
 #include "renderer/world_ocull.h"
 #include "renderer/world_render.h"
-#include "worldio.h"
-
-#include "editing.h"
-#include "rndmap.h"
 
 bool editmode = false;
 
@@ -182,8 +183,8 @@ void cursorupdate()                                     // called every frame fr
 
     if(fabs(sheight(s,s,z)-z)>1)                        // selected wall
     {
-        x += x>camera1->o.x ? 0.5f : -0.5f;             // find right wall cube
-        y += y>camera1->o.y ? 0.5f : -0.5f;
+        x += x>camera1->origin.x ? 0.5f : -0.5f;             // find right wall cube
+        y += y>camera1->origin.y ? 0.5f : -0.5f;
 
         cx = (int)x;
         cy = (int)y;
@@ -645,7 +646,7 @@ void edittag(int *tag)
 void newent(char *what, int *a1, int *a2, int *a3, int *a4)
 {
     EDITSEL;
-    loopv(sels) newentity(-1, sels[i].x, sels[i].y, (int)camera1->o.z, what, *a1, *a2, *a3, *a4);
+    loopv(sels) newentity(-1, sels[i].x, sels[i].y, (int)camera1->origin.z, what, *a1, *a2, *a3, *a4);
 }
 
 void movemap(int xo, int yo, int zo) // move whole map
@@ -680,8 +681,8 @@ void movemap(int xo, int yo, int zo) // move whole map
         ents[i].z += zo;
         if(OUTBORD(ents[i].x, ents[i].y)) ents[i].type = NOTUSED;
     }
-    player1->o.x += xo;
-    player1->o.y += yo;
+    player1->origin.x += xo;
+    player1->origin.y += yo;
     entinmap(player1);
     calclight();
     resetmap(false);

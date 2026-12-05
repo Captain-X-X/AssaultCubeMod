@@ -13,18 +13,21 @@
 #include "cube.h"
 #include "bot.h"
 
+// sound
+#include "sound/Sound.h"
+
 extern weaponinfo_s WeaponInfoTable[MAX_WEAPONS];
 
 vec CBot::GetEnemyPos(playerent *d)
 {
     // Aim offset idea by botman
-    vec o = m_pMyEnt->weaponsel->type == GUN_SNIPER && d->head.x >= 0 ? d->head : d->o, offset;
+    vec o = m_pMyEnt->weaponsel->type == GUN_SNIPER && d->head.x >= 0 ? d->head : d->origin, offset;
     float flDist = GetDistance(o), flScale;
 
     if (WeaponInfoTable[m_pMyEnt->gunselect].eWeaponType == TYPE_ROCKET)
     {
         // Bot is using a rocket launcher, aim at enemy feet?
-        if (m_bShootAtFeet && !OUTBORD(d->o.x, d->o.y))
+        if (m_bShootAtFeet && !OUTBORD(d->origin.x, d->origin.y))
         {
             // Only do this when enemy is fairly close to the ground
             vec end = o;
@@ -113,7 +116,7 @@ bool CBot::BotsAgainstHumans()
 
 bool CBot::DetectEnemy(playerent *p)
 {
-    return (IsInFOV(p) || (m_pBotSkill->flAlwaysDetectDistance > m_pMyEnt->o.dist(p->o)))
+    return (IsInFOV(p) || (m_pBotSkill->flAlwaysDetectDistance > m_pMyEnt->origin.dist(p->origin)))
        && IsVisible(p);
 }
 
@@ -173,7 +176,7 @@ bool CBot::FindEnemy(void)
             if(!DetectEnemy(d))
                 continue;
 
-            flDist = GetDistance(d->o);
+            flDist = GetDistance(d->origin);
             EnemyVal = 1;
 
             if (flDist < flNearestDist)
@@ -196,7 +199,7 @@ bool CBot::FindEnemy(void)
             // Check if the enemy is visible
             if(DetectEnemy(player1))
             {
-                flDist = GetDistance(player1->o);
+                flDist = GetDistance(player1->origin);
                 EnemyVal = 1;
 
                 if (flDist < flNearestDist)
@@ -279,7 +282,7 @@ bool CBot::CheckHunt(void)
             if (d == m_pMyEnt || !d || isteam(d->team, m_pMyEnt->team) || (d->state != CS_ALIVE))
                 continue;
 
-            flDist = GetDistance(d->o);
+            flDist = GetDistance(d->origin);
 
             if (flDist > 250.0f) continue;
 
@@ -305,7 +308,7 @@ bool CBot::CheckHunt(void)
                 const vec &v = d->history.getpos(j);
                 if (v==m_vPrevHuntLocation) continue;
 
-                flDist = GetDistance(d->o, v);
+                flDist = GetDistance(d->origin, v);
 
                 if ((flDist < flNearestOldPosDistToEnemy) && IsReachable(v))
                 {
@@ -322,7 +325,7 @@ bool CBot::CheckHunt(void)
 
                 flDist = GetDistance(v);
 
-                if ((flDist < flNearestOldPosDistToBot) && ::IsVisible(d->o, v) &&
+                if ((flDist < flNearestOldPosDistToBot) && ::IsVisible(d->origin, v) &&
                     IsReachable(v))
                 {
                     flNearestOldPosDistToBot = flDist;
@@ -345,7 +348,7 @@ bool CBot::CheckHunt(void)
 
         // Then examine the local player
         if (player1 && !isteam(player1->team, m_pMyEnt->team) &&
-            (player1->state == CS_ALIVE) && ((flDist = GetDistance(player1->o)) <= 250.0f))
+            (player1->state == CS_ALIVE) && ((flDist = GetDistance(player1->origin)) <= 250.0f))
         {
             d = player1;
             EnemyVal = 1;
@@ -371,7 +374,7 @@ bool CBot::CheckHunt(void)
                     const vec &v = d->history.getpos(j);
                     if (v==m_vPrevHuntLocation) continue;
 
-                    flDist = GetDistance(d->o, v);
+                    flDist = GetDistance(d->origin, v);
 
                     if ((flDist < flNearestOldPosDistToEnemy) && IsReachable(v))
                     {
@@ -388,7 +391,7 @@ bool CBot::CheckHunt(void)
 
                     flDist = GetDistance(v);
 
-                    if ((flDist < flNearestOldPosDistToBot) && ::IsVisible(d->o, v) &&
+                    if ((flDist < flNearestOldPosDistToBot) && ::IsVisible(d->origin, v) &&
                         IsReachable(v))
                     {
                         flNearestOldPosDistToBot = flDist;
@@ -474,7 +477,7 @@ bool CBot::HuntEnemy(void)
             if (GetDistance(OldPos) > 250.0f)
                 continue;
 
-            flDist = GetDistance(m_pHuntTarget->o, OldPos);
+            flDist = GetDistance(m_pHuntTarget->origin, OldPos);
 
             if ((flDist < NearestDistToEnemy) && (IsReachable(OldPos)))
             {
@@ -497,7 +500,7 @@ bool CBot::HuntEnemy(void)
 
             flDist = GetDistance(OldPos);
 
-            if ((flDist < NearestDistToBot) && ::IsVisible(m_pHuntTarget->o, OldPos) &&
+            if ((flDist < NearestDistToBot) && ::IsVisible(m_pHuntTarget->origin, OldPos) &&
                 (IsReachable(OldPos)))
             {
                 NearestDistToBot = flDist;
@@ -540,7 +543,7 @@ bool CBot::HuntEnemy(void)
     // Aim to position
     //AimToVec(m_vHuntLocation);
 
-    int iMoveDir = GetDirection(GetViewAngles(), m_pMyEnt->o, m_vHuntLocation);
+    int iMoveDir = GetDirection(GetViewAngles(), m_pMyEnt->origin, m_vHuntLocation);
 
     if (iMoveDir != DIR_NONE)
     {
@@ -579,7 +582,7 @@ bool CBot::HuntEnemy(void)
     if (aimtopos)
         AimToVec(m_vHuntLocation);
 
-    debugbeam(m_pMyEnt->o, m_vHuntLocation);
+    debugbeam(m_pMyEnt->origin, m_vHuntLocation);
 
     if (m_fYawToTurn <= 25.0f)
         m_iHuntLastTurnLessTime = lastmillis;
@@ -602,7 +605,7 @@ bool CBot::HuntEnemy(void)
             m_pMyEnt->jumpnext = true;
         else // Check if bot has to jump to reach this location
         {
-            float flHeightDiff = m_vHuntLocation.z - m_pMyEnt->o.z;
+            float flHeightDiff = m_vHuntLocation.z - m_pMyEnt->origin.z;
             bool bToHigh = false;
             if (Get2DDistance(m_vHuntLocation) <= 2.0f)
             {
@@ -612,7 +615,7 @@ bool CBot::HuntEnemy(void)
                     {
 #ifndef RELEASE_BUILD
                         char sz[64];
-                        sprintf(sz, "OldPos z diff: %f", m_vHuntLocation.z-m_pMyEnt->o.z);
+                        sprintf(sz, "OldPos z diff: %f", m_vHuntLocation.z-m_pMyEnt->origin.z);
                         condebug(sz);
 #endif
                         // Jump if close to pos and the pos is high
@@ -644,7 +647,7 @@ void CBot::CheckWeaponSwitch()
     if(!m_pMyEnt->weaponchanging) return;
 
     int timeprogress = lastmillis-m_pMyEnt->weaponchanging;
-    if(timeprogress>weapon::weaponchangetime)
+    if(timeprogress>Weapon::weaponchangetime)
     {
        m_pMyEnt->prevweaponsel = m_pMyEnt->weaponsel;
        m_pMyEnt->weaponsel = m_pMyEnt->nextweaponsel;
@@ -701,12 +704,12 @@ void CBot::ShootEnemy()
 
             AnglesToVectors(GetViewAngles(), forward, right, up);
 
-            dest = m_pMyEnt->o;
+            dest = m_pMyEnt->origin;
             forward.mul(1000);
             dest.add(forward);
 
-            TraceLine(m_pMyEnt->o, dest, m_pMyEnt, false, &tr);
-            debugbeam(m_pMyEnt->o, tr.end);
+            TraceLine(m_pMyEnt->origin, dest, m_pMyEnt, false, &tr);
+            debugbeam(m_pMyEnt->origin, tr.end);
 
             shoot(m_pMyEnt, tr.end);
 
@@ -759,7 +762,7 @@ void CBot::CheckScope()
 #define MINSCOPETIME 1000
     if(m_pMyEnt->weaponsel->type != GUN_SNIPER) return;
     sniperrifle *sniper = (sniperrifle *)m_pMyEnt->weaponsel;
-    if(m_pMyEnt->enemy && m_pMyEnt->o.dist(m_pMyEnt->enemy->o) > MINSCOPEDIST)
+    if(m_pMyEnt->enemy && m_pMyEnt->origin.dist(m_pMyEnt->enemy->origin) > MINSCOPEDIST)
     {
         sniper->setscope(true);
     }
@@ -891,7 +894,7 @@ void CBot::MainAI()
         if(bDoNormalNav)
         {
             // Is the bot underwater?
-            if (UnderWater(m_pMyEnt->o) && WaterNav())
+            if (UnderWater(m_pMyEnt->origin) && WaterNav())
             {
                 // Bot is under water, navigation happens in WaterNav
             }
@@ -901,7 +904,7 @@ void CBot::MainAI()
                 if (m_vWaterGoal!=g_vecZero) m_vWaterGoal = g_vecZero;
 
                 // Check for stuck and strafe
-                if (UnderWater(m_pMyEnt->o) || !CheckStuck())
+                if (UnderWater(m_pMyEnt->origin) || !CheckStuck())
                 {
                     // Only do this when the bot is underwater or when the bot isn't stuck
 
@@ -946,9 +949,9 @@ void CBot::DoCombatNav()
 
     // Check if bot is on top of his enemy
     float r = m_pMyEnt->radius+m_pMyEnt->enemy->radius;
-    if ((fabs(m_pMyEnt->enemy->o.x-m_pMyEnt->o.x)<r &&
-        fabs(m_pMyEnt->enemy->o.y-m_pMyEnt->o.y)<r) &&
-        ((m_pMyEnt->enemy->o.z+m_pMyEnt->enemy->aboveeye) < (m_pMyEnt->o.z + m_pMyEnt->aboveeye)))
+    if ((fabs(m_pMyEnt->enemy->origin.x-m_pMyEnt->origin.x)<r &&
+        fabs(m_pMyEnt->enemy->origin.y-m_pMyEnt->origin.y)<r) &&
+        ((m_pMyEnt->enemy->origin.z+m_pMyEnt->enemy->aboveeye) < (m_pMyEnt->origin.z + m_pMyEnt->aboveeye)))
     {
         // Try to get off him!
         condebug("On enemy!");
@@ -971,7 +974,7 @@ void CBot::DoCombatNav()
         }
     }
 
-    float flDist = GetDistance(m_pMyEnt->enemy->o);
+    float flDist = GetDistance(m_pMyEnt->enemy->origin);
 
     // Check for nearby items?
     if (((m_iCheckEntsDelay < lastmillis) || m_pTargetEnt) &&
@@ -1007,9 +1010,9 @@ void CBot::DoCombatNav()
             vec v(m_pTargetEnt->x, m_pTargetEnt->y,
                     S(m_pTargetEnt->x, m_pTargetEnt->y)->floor+m_pMyEnt->eyeheight);
 
-            debugbeam(m_pMyEnt->o, v);
+            debugbeam(m_pMyEnt->origin, v);
 
-            float flHeightDiff = v.z - m_pMyEnt->o.z;
+            float flHeightDiff = v.z - m_pMyEnt->origin.z;
             bool bToHigh = false;
 
             // Check he height for this ent
@@ -1021,7 +1024,7 @@ void CBot::DoCombatNav()
                     {
 #ifndef RELEASE_BUILD
                         char sz[64];
-                        sprintf(sz, "Ent z diff: %f", v.z-m_pMyEnt->o.z);
+                        sprintf(sz, "Ent z diff: %f", v.z-m_pMyEnt->origin.z);
                         condebug(sz);
 #endif
                         m_pMyEnt->jumpnext = true; // Jump if close to ent and the ent is high
@@ -1033,7 +1036,7 @@ void CBot::DoCombatNav()
 
             if (!bToHigh)
             {
-                int iMoveDir = GetDirection(GetViewAngles(), m_pMyEnt->o, v);
+                int iMoveDir = GetDirection(GetViewAngles(), m_pMyEnt->origin, v);
 
                 if (iMoveDir != DIR_NONE)
                 {
@@ -1042,7 +1045,7 @@ void CBot::DoCombatNav()
                 }
 
                 // Check if bot needs to jump over something
-                vec from = m_pMyEnt->o;
+                vec from = m_pMyEnt->origin;
                 from.z -= 1.0f;
                 if (!IsVisible(from, iMoveDir, 3.0f, false))
                     m_pMyEnt->jumpnext = true;
@@ -1065,7 +1068,7 @@ void CBot::DoCombatNav()
             // Choose a nice direction to jump to
 
             // Is the enemy close?
-            if ((GetDistance(m_pMyEnt->enemy->o) <= 4.0f) ||
+            if ((GetDistance(m_pMyEnt->enemy->origin) <= 4.0f) ||
                 (WeaponInfoTable[m_pMyEnt->gunselect].eWeaponType == TYPE_MELEE))
             {
                 m_iMoveDir = FORWARD; // Jump forward
@@ -1126,7 +1129,7 @@ void CBot::DoCombatNav()
     if (WeaponInfoTable[m_pMyEnt->gunselect].eWeaponType == TYPE_MELEE)
         return; // Simply walk towards enemy if using a melee type
 
-    flDist = Get2DDistance(m_pMyEnt->enemy->o);
+    flDist = Get2DDistance(m_pMyEnt->enemy->origin);
 
     // Out of desired range for current weapon?
     if ((flDist <= WeaponInfoTable[m_pMyEnt->gunselect].flMinDesiredDistance) ||
@@ -1141,7 +1144,7 @@ void CBot::DoCombatNav()
             m_iMoveDir = BACKWARD;
         }
 
-        vec src, forward, right, up, dest, MyAngles = GetViewAngles(), o = m_pMyEnt->o;
+        vec src, forward, right, up, dest, MyAngles = GetViewAngles(), o = m_pMyEnt->origin;
         traceresult_s tr;
 
         // Is it furthest or farthest? bleh
@@ -1213,12 +1216,12 @@ void CBot::DoCombatNav()
                                           // (aims still to enemy).
 
         AnglesToVectors(angles, forward, right, up);
-        end = m_pMyEnt->o;
+        end = m_pMyEnt->origin;
         forward.mul(15.0f);
         end.add(forward);
 
-        TraceLine(m_pMyEnt->o, end, m_pMyEnt, true, &tr);
-        StrafeDirChoices.Insert(LEFT, (int)GetDistance(m_pMyEnt->o, tr.end));
+        TraceLine(m_pMyEnt->origin, end, m_pMyEnt, true, &tr);
+        StrafeDirChoices.Insert(LEFT, (int)GetDistance(m_pMyEnt->origin, tr.end));
 
         // Check the right side...
         angles = GetViewAngles();
@@ -1227,12 +1230,12 @@ void CBot::DoCombatNav()
                                           // (aims still to enemy).
 
         AnglesToVectors(angles, forward, right, up);
-        end = m_pMyEnt->o;
+        end = m_pMyEnt->origin;
         forward.mul(15.0f);
         end.add(forward);
 
-        TraceLine(m_pMyEnt->o, end, m_pMyEnt, true, &tr);
-        StrafeDirChoices.Insert(RIGHT, (int)GetDistance(m_pMyEnt->o, tr.end));
+        TraceLine(m_pMyEnt->origin, end, m_pMyEnt, true, &tr);
+        StrafeDirChoices.Insert(RIGHT, (int)GetDistance(m_pMyEnt->origin, tr.end));
 
         int StrafeDir;
         if (StrafeDirChoices.GetSelection(StrafeDir))
@@ -1256,7 +1259,7 @@ bool CBot::CheckStuck()
 
     bool IsStuck = false;
 
-    vec CurPos = m_pMyEnt->o, PrevPos = m_vPrevOrigin;
+    vec CurPos = m_pMyEnt->origin, PrevPos = m_vPrevOrigin;
     CurPos.z = PrevPos.z = 0;
     // Did the bot hardly move the last frame?
     if (GetDistance(CurPos, PrevPos) <= 0.1f)
@@ -1301,12 +1304,12 @@ bool CBot::CheckStuck()
 
         // Check the left side...
         dir = right;
-        dest = m_pMyEnt->o;
+        dest = m_pMyEnt->origin;
         dir.mul(3);
         dest.sub(dir);
 
-        TraceLine(m_pMyEnt->o, dest, m_pMyEnt, false, &tr);
-        //debugbeam(m_pMyEnt->o, end);
+        TraceLine(m_pMyEnt->origin, dest, m_pMyEnt, false, &tr);
+        //debugbeam(m_pMyEnt->origin, end);
 
         if (!tr.collided)
         {
@@ -1318,12 +1321,12 @@ bool CBot::CheckStuck()
 
         // Check the right side...
         dir = right;
-        dest = m_pMyEnt->o;
+        dest = m_pMyEnt->origin;
         dir.mul(3);
         dest.add(dir);
 
-        TraceLine(m_pMyEnt->o, dest, m_pMyEnt, true, &tr);
-        //debugbeam(m_pMyEnt->o, end);
+        TraceLine(m_pMyEnt->origin, dest, m_pMyEnt, true, &tr);
+        //debugbeam(m_pMyEnt->origin, end);
 
         if (!tr.collided)
         {
@@ -1335,12 +1338,12 @@ bool CBot::CheckStuck()
 
         // Check if bot can turn 180 degrees
         dir = forward;
-        dest = m_pMyEnt->o;
+        dest = m_pMyEnt->origin;
         dir.mul(3);
         dest.add(dir);
 
-        TraceLine(m_pMyEnt->o, dest, m_pMyEnt, true, &tr);
-        //debugbeam(m_pMyEnt->o, end);
+        TraceLine(m_pMyEnt->origin, dest, m_pMyEnt, true, &tr);
+        //debugbeam(m_pMyEnt->origin, end);
 
         if (!tr.collided)
         {
@@ -1372,7 +1375,7 @@ bool CBot::CheckJump()
 //    if ((bHasGoal) && (flGoalDist < 2.0f))
   //       return false; UNDONE?
 
-    vec start = m_pMyEnt->o;
+    vec start = m_pMyEnt->origin;
     float flTraceDist = 3.0f;
 
     if (bHasGoal && (flGoalDist < flTraceDist))
@@ -1415,7 +1418,7 @@ bool CBot::CheckCrouch()
     bool bHasGoal = m_vGoal!=g_vecZero;
     float flGoalDist = (bHasGoal) ? GetDistance(m_vGoal) : 0.0f;
 
-    vec start = m_pMyEnt->o;
+    vec start = m_pMyEnt->origin;
     vec crouch = vec(0, 0, 2.0f);
     float flTraceDist = 3.0f;
 
@@ -1439,7 +1442,7 @@ bool CBot::CheckStrafe()
 
     // Check for near walls
     traceresult_s tr;
-    vec from = m_pMyEnt->o, to, forward, right, up, dir;
+    vec from = m_pMyEnt->origin, to, forward, right, up, dir;
     float flLeftDist = -1.0f, flRightDist = -1.0f;
     bool bStrafe = false;
     int iStrafeDir = DIR_NONE;
@@ -1454,7 +1457,7 @@ bool CBot::CheckStrafe()
     TraceLine(from, to, m_pMyEnt, false, &tr);
     if (tr.collided)
         flLeftDist = GetDistance(from, tr.end);
-    //debugbeam(m_pMyEnt->o, to);
+    //debugbeam(m_pMyEnt->origin, to);
 
     // Check for a near right wall
     to = from;
@@ -1464,7 +1467,7 @@ bool CBot::CheckStrafe()
     TraceLine(from, to, m_pMyEnt, false, &tr);
     if (tr.collided)
         flRightDist = GetDistance(from, tr.end);
-    //debugbeam(m_pMyEnt->o, to);
+    //debugbeam(m_pMyEnt->origin, to);
 
     if ((flLeftDist == -1.0f) && (flRightDist == -1.0f))
     {
@@ -1472,13 +1475,13 @@ bool CBot::CheckStrafe()
         dir.mul(m_pMyEnt->radius);
 
         // Check left
-        from = m_pMyEnt->o;
+        from = m_pMyEnt->origin;
         from.sub(dir);
         if (IsVisible(from, FORWARD, 3.0f, false, &flLeftDist))
             flLeftDist = -1.0f;
 
         // Check right
-        from = m_pMyEnt->o;
+        from = m_pMyEnt->origin;
         from.add(dir);
         if (IsVisible(from, FORWARD, 3.0f, false, &flRightDist))
             flRightDist = -1.0f;
@@ -1536,7 +1539,7 @@ void CBot::CheckFOV()
     m_iCheckEnvDelay = lastmillis + RandomLong(125, 250);
     vec MyAngles = GetViewAngles();
     vec src, forward, right, up, dest, best(0, 0, 0);
-    vec origin = m_pMyEnt->o;
+    vec origin = m_pMyEnt->origin;
     float flDist, flFurthestDist = 0;
     bool WallLeft = false;
     traceresult_s tr;
@@ -1577,7 +1580,7 @@ void CBot::CheckFOV()
 
     float flNearestHitDist = GetDistance(best);
 
-    if (!UnderWater(m_pMyEnt->o) && m_pMyEnt->onfloor)
+    if (!UnderWater(m_pMyEnt->origin) && m_pMyEnt->onfloor)
     {
         // Check if a near wall is blocking and we can jump over it
         if (flNearestHitDist < 4)
@@ -1656,7 +1659,7 @@ void CBot::CheckFOV()
                 //sqr *s = S(fast_f2nat(x), fast_f2nat(y));
                 //if (!SOLID(s))
                 {
-                    vec from(x, y, m_pMyEnt->o.z);
+                    vec from(x, y, m_pMyEnt->origin.z);
                     dest = from;
                     dest.z -= 6.0f;
                     TraceLine(from, dest, m_pMyEnt, false, &tr);
@@ -1724,8 +1727,8 @@ bool CBot::WaterNav()
         AddDebugText("WaterNav");
         // Find the nearest and reachable cube which isn't underwater
 
-        int cx = int(m_pMyEnt->o.x);
-        int cy = int(m_pMyEnt->o.y);
+        int cx = int(m_pMyEnt->origin.x);
+        int cy = int(m_pMyEnt->origin.y);
         float flNearestDist = 9999.0f, flDist;
 
         if (OUTBORD(cx, cy)) return false;
@@ -1783,7 +1786,7 @@ bool CBot::WaterNav()
                 }
                 if (small_)
                 {
-                    debugbeam(m_pMyEnt->o, v);
+                    debugbeam(m_pMyEnt->origin, v);
                     continue;
                 }
 
@@ -1801,7 +1804,7 @@ bool CBot::WaterNav()
     if (m_vWaterGoal!=g_vecZero)
     {
         AddDebugText("WaterNav");
-        //debugbeam(m_pMyEnt->o, m_vWaterGoal);
+        //debugbeam(m_pMyEnt->origin, m_vWaterGoal);
         vec aim = m_vWaterGoal;
         aim.z += 1.5f; // Aim a bit further up
         AimToVec(aim);
@@ -1865,7 +1868,7 @@ bool CBot::InUnreachableList(entity *e)
 
 bool CBot::IsReachable(vec to, float flMaxHeight)
 {
-    vec from = m_pMyEnt->o;
+    vec from = m_pMyEnt->origin;
     traceresult_s tr;
     float curr_height, last_height;
 
@@ -1995,7 +1998,7 @@ void CBot::HearSound(int n, vec *o)
                 isteam(m_pMyEnt->team, d->team))
                 continue;
 
-            flDist = GetDistance(*o, d->o);
+            flDist = GetDistance(*o, d->origin);
             if ((flDist < flNearestDist) && IsVisible(d))
             {
                 pNearest = d;
@@ -2007,7 +2010,7 @@ void CBot::HearSound(int n, vec *o)
         if (player1 && (player1->state == CS_ALIVE) &&
             !isteam(m_pMyEnt->team, player1->team))
         {
-            flDist = GetDistance(*o, player1->o);
+            flDist = GetDistance(*o, player1->origin);
             if ((flDist < flNearestDist) && IsVisible(player1))
             {
                 pNearest = player1;
@@ -2037,7 +2040,7 @@ bool CBot::IsInFOV(const vec &o)
 
     // ideal direction 
     target = o;
-    target.sub(m_pMyEnt->o);
+    target.sub(m_pMyEnt->origin);
     target.z = 0.0f; // Make 2D
 
     // angle between these two directions

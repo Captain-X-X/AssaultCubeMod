@@ -1,9 +1,15 @@
 #include "pch.h"
-#include "server.h"
+#include "Server.h"
 #include "sv_files.h"
-#include "worldio.h"
+#include "Net_PacketQueue.h"
+
+// world/map
+#include "world/WorldIO.h"
+#include "world/WorldEditing.h"
+
+// client
+#include "client/Client.h"
 #include "client/clientgame.h"
-#include "editing.h"
 
 servermapbuffer::servermapbuffer() 
     : data(NULL)
@@ -122,7 +128,7 @@ bool servermapbuffer::sendmap(const char *nmapname, int nmapsize, int ncfgsize, 
 void servermapbuffer::sendmap(client *cl, int chan)
 {
     if(!available()) return;
-    packetbuf p(MAXTRANS + datasize, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS + datasize, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_RECVMAP);
     sendstring(mapname, p);
     putint(p, cgzsize);

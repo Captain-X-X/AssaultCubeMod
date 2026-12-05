@@ -39,7 +39,7 @@ bool CACBot::ChoosePreferredWeapon()
     short bestWeaponScore = 0;
 
     short sWeaponScore;
-    float flDist = GetDistance(m_pMyEnt->enemy->o);
+    float flDist = GetDistance(m_pMyEnt->enemy->origin);
 
     // Choose a weapon
     for(int i=0;i<MAX_WEAPONS;i++)
@@ -294,7 +294,7 @@ bool CACBot::HeadToTargetEnt()
         vec o(m_pTargetEnt->x, m_pTargetEnt->y,
                 S(m_pTargetEnt->x, m_pTargetEnt->y)->floor+m_pMyEnt->eyeheight);
 
-        if (m_pTargetEnt->spawned && (!UnderWater(m_pMyEnt->o) ||
+        if (m_pTargetEnt->spawned && (!UnderWater(m_pMyEnt->origin) ||
             !UnderWater(o)))
         {
             bool bIsVisible = false;
@@ -322,7 +322,7 @@ bool CACBot::HeadToTargetEnt()
                     ResetWaypointVars();
                 }
 
-                float flHeightDiff = o.z - m_pMyEnt->o.z;
+                float flHeightDiff = o.z - m_pMyEnt->origin.z;
                 bool bToHigh = false;
                 if (Get2DDistance(o) <= 2.0f)
                 {
@@ -332,7 +332,7 @@ bool CACBot::HeadToTargetEnt()
                         {
 #ifndef RELEASE_BUILD
                             char sz[64];
-                            sprintf(sz, "Ent z diff: %f", o.z-m_pMyEnt->o.z);
+                            sprintf(sz, "Ent z diff: %f", o.z-m_pMyEnt->origin.z);
                             condebug(sz);
 #endif
                             // Jump if close to ent and the ent is high

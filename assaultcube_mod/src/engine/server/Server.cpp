@@ -3,13 +3,22 @@
 
 #define DEBUGCOND (true)
 #include "pch.h"
-// #include "cube.h"
-#include "server.h"
+#include "signal.h"
+
+// server local
+#include "Server.h"
 #include "Net_PacketQueue.h"
 #include "sv_files.h"
-#include "signal.h"
+
+// clinet
+#include "client/Client.h"
 #include "client/clientgame.h"
-#include "editing.h"
+
+// world
+#include "world/WorldEditing.h"
+
+// sound
+#include "sound/Sound.h"
 
 const char *messagenames[SV_NUM] =
 {
@@ -410,7 +419,7 @@ void sendf(int cn, int chan, const char *format, ...)
     int exclude = -1;
     bool reliable = false;
     if(*format=='r') { reliable = true; ++format; }
-    packetbuf p(MAXTRANS, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
+    NetPacketBuffer p(MAXTRANS, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
     va_list args;
     va_start(args, format);
     while(*format) switch(*format++)
@@ -467,7 +476,7 @@ void sendextras()
     nextsendscore = gamemillis + 160; // about 4 cicles
     if ( !count ) return;
 
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_POINTS);
     putint(p,count);
     int *v = list;
@@ -753,14 +762,14 @@ void setupdemorecord()
     }
     demorecord->write(&hdr, sizeof(demoheader));
 
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     welcomepacket(p, -1);
     writedemo(1, p.buf, p.len);
 }
 
 void listdemos(int cn)
 {
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_SENDDEMOLIST);
     putint(p, demofiles.length());
     loopv(demofiles) sendstring(demofiles[i].info, p);
@@ -817,7 +826,7 @@ void senddemo(int cn, int num)
     ci.clientnum = cl->clientnum;
 
     if (interm) sending_demo = true;
-    packetbuf p(MAXTRANS + d.len, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS + d.len, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_SENDDEMO);
     sendstring(d.file, p);
     putint(p, d.len);
@@ -926,7 +935,7 @@ struct sflaginfo
     sflaginfo() { actor_cn = -1; }
 } sflaginfos[2];
 
-void putflaginfo(packetbuf &p, int flag)
+void putflaginfo(NetPacketBuffer &p, int flag)
 {
     sflaginfo &f = sflaginfos[flag];
     putint(p, SV_FLAGINFO);
@@ -943,7 +952,7 @@ void putflaginfo(packetbuf &p, int flag)
     }
 }
 
-inline void send_item_list(packetbuf &p)
+inline void send_item_list(NetPacketBuffer &p)
 {
     putint(p, SV_ITEMLIST);
     loopv(sents) if(sents[i].spawned) putint(p, i);
@@ -983,7 +992,7 @@ bool flagdistance(sflaginfo &f, int cn)
 
 void sendflaginfo(int flag = -1, int cn = -1)
 {
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     if(flag >= 0) putflaginfo(p, flag);
     else loopi(2) putflaginfo(p, i);
     sendpacket(cn, 1, p.finalize());
@@ -1419,7 +1428,7 @@ bool spamdetect(client *cl, char *text) // checks doubled lines and average typi
 void sendteamtext(char *text, int sender, int msgtype)
 {
     if(!valid_client(sender) || clients[sender]->team == TEAM_VOID) return;
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, msgtype);
     putint(p, sender);
     sendstring(text, p);
@@ -1439,7 +1448,7 @@ void sendteamtext(char *text, int sender, int msgtype)
 void sendvoicecomteam(int sound, int sender)
 {
     if(!valid_client(sender) || clients[sender]->team == TEAM_VOID) return;
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_VOICECOMTEAM);
     putint(p, sender);
     putint(p, sound);
@@ -2066,7 +2075,7 @@ void startgame(const char *newname, int newmode, int newtime, bool notify)
             sendf(-1, 1, "risiii", SV_MAPCHANGE, smapname, smode, mapbuffer.available(), mapbuffer.revision);
             if(smode>1 || (smode==0 && numnonlocalclients()>0)) sendf(-1, 1, "ri3", SV_TIMEUP, gamemillis, gamelimit);
         }
-        packetbuf q(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+        NetPacketBuffer q(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
         send_item_list(q); // always send the item list when a game starts
         sendpacket(-1, 1, q.finalize());
         defformatstring(gsmsg)("Game start: %s on %s, %d players, %d minutes, mastermode %d, ", modestr(smode), smapname, numclients(), minremain, mastermode);
@@ -2331,7 +2340,7 @@ void callvotepacket (int cn, voteinfo *v = curvote)
         else if ( clients[i]->vote == VOTE_NO ) n_no++;
     }
 
-    packetbuf q(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer q(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(q, SV_CALLVOTE);
     putint(q, -1);
     putint(q, v->owner);
@@ -2396,7 +2405,7 @@ void changeclientrole(int client, int role, char *pwd, bool force)
 
 void senddisconnectedscores(int cn)
 {
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_DISCSCORES);
     if(mastermode == MM_MATCH)
     {
@@ -2489,30 +2498,30 @@ uint nextauthreq = 0;
 
 void tryauth(client *cl, const char *user)
 {
-    extern bool requestmasterf(const char *fmt, ...);
-    if(!nextauthreq) nextauthreq = 1;
-    cl->authreq = nextauthreq++;
-    filtertext(cl->authname, user, false, 100);
-    if(!requestmasterf("reqauth %u %s\n", cl->authreq, cl->authname))
-    {
-        cl->authreq = 0;
-        sendf(cl->clientnum, 1, "ris", SV_SERVMSG, "not connected to authentication server");
-    }
+    // extern bool requestmasterf(const char *fmt, ...);
+    // if(!nextauthreq) nextauthreq = 1;
+    // cl->authreq = nextauthreq++;
+    // filtertext(cl->authname, user, false, 100);
+    // if(!requestmasterf("reqauth %u %s\n", cl->authreq, cl->authname))
+    // {
+    //     cl->authreq = 0;
+    //     sendf(cl->clientnum, 1, "ris", SV_SERVMSG, "not connected to authentication server");
+    // }
 }
 
 void answerchallenge(client *cl, uint id, char *val)
 {
-    if(cl->authreq != id) return;
-    extern bool requestmasterf(const char *fmt, ...);
-    for(char *s = val; *s; s++)
-    {
-        if(!isxdigit(*s)) { *s = '\0'; break; }
-    }
-    if(!requestmasterf("confauth %u %s\n", id, val))
-    {
-        cl->authreq = 0;
-        sendf(cl->clientnum, 1, "ris", SV_SERVMSG, "not connected to authentication server");
-    }
+    // if(cl->authreq != id) return;
+    // extern bool requestmasterf(const char *fmt, ...);
+    // for(char *s = val; *s; s++)
+    // {
+    //     if(!isxdigit(*s)) { *s = '\0'; break; }
+    // }
+    // if(!requestmasterf("confauth %u %s\n", id, val))
+    // {
+    //     cl->authreq = 0;
+    //     sendf(cl->clientnum, 1, "ris", SV_SERVMSG, "not connected to authentication server");
+    // }
 }
 
 // :for AUTH
@@ -2520,7 +2529,7 @@ void answerchallenge(client *cl, uint id, char *val)
 void sendiplist(int receiver, int cn)
 {
     if(!valid_client(receiver)) return;
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_IPLIST);
     loopv(clients) if(valid_client(i) && clients[i]->type == ST_TCPIP && i != receiver
         && (clients[i]->clientnum == cn || cn == -1))
@@ -2572,7 +2581,7 @@ void sendservinfo(client &c)
     sendf(c.clientnum, 1, "ri5", SV_SERVINFO, c.clientnum, isdedicated ? SERVER_PROTOCOL_VERSION : PROTOCOL_VERSION, c.salt, scl.serverpassword[0] ? 1 : 0);
 }
 
-void putinitclient(client &c, packetbuf &p)
+void putinitclient(client &c, NetPacketBuffer &p)
 {
     putint(p, SV_INITCLIENT);
     putint(p, c.clientnum);
@@ -2587,12 +2596,12 @@ void putinitclient(client &c, packetbuf &p)
 
 void sendinitclient(client &c)
 {
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putinitclient(c, p);
     sendpacket(-1, 1, p.finalize(), c.clientnum);
 }
 
-void welcomeinitclient(packetbuf &p, int exclude = -1)
+void welcomeinitclient(NetPacketBuffer &p, int exclude = -1)
 {
     loopv(clients)
     {
@@ -2602,7 +2611,7 @@ void welcomeinitclient(packetbuf &p, int exclude = -1)
     }
 }
 
-void welcomepacket(packetbuf &p, int n)
+void welcomepacket(NetPacketBuffer &p, int n)
 {
     if(!smapname[0]) maprot.next(false);
 
@@ -2677,7 +2686,7 @@ void welcomepacket(packetbuf &p, int n)
 
 void sendwelcome(client *cl, int chan)
 {
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     welcomepacket(p, cl->clientnum);
     sendpacket(cl->clientnum, chan, p.finalize());
     cl->haswelcome = true;
@@ -2853,7 +2862,7 @@ void process(ENetPacket *packet, int sender, int chan)
     #define QUEUE_UINT(n) QUEUE_BUF(putuint(cl->messages, n))
     #define QUEUE_STR(text) QUEUE_BUF(sendstring(text, cl->messages))
     #define MSG_PACKET(packet) \
-        packetbuf buf(16 + p.length() - curmsg, ENET_PACKET_FLAG_RELIABLE); \
+        NetPacketBuffer buf(16 + p.length() - curmsg, ENET_PACKET_FLAG_RELIABLE); \
         putint(buf, SV_CLIENT); \
         putint(buf, cl->clientnum); \
         putuint(buf, p.length() - curmsg); \
@@ -3618,7 +3627,7 @@ void process(ENetPacket *packet, int sender, int chan)
             {
                 int n = getint(p);
                 MSG_PACKET(msg);
-                ++msg->referenceCount; // need to increase reference count in case a vote disconnects a player after packet is queued to prevent double-freeing by packetbuf
+                ++msg->referenceCount; // need to increase reference count in case a vote disconnects a player after packet is queued to prevent double-freeing by NetPacketBuffer
                 svote(sender, n, msg);
                 --msg->referenceCount;
                 break;
@@ -3973,7 +3982,7 @@ void serverslice(uint timeout)   // main server update, called from cube main lo
 
     if(!isdedicated) return;     // below is network only
 
-    serverms(smode, numclients(), minremain, smapname, servmillis, serverhost->address, &mnum, &msend, &mrec, &cnum, &csend, &crec, SERVER_PROTOCOL_VERSION);
+    // serverms(smode, numclients(), minremain, smapname, servmillis, serverhost->address, &mnum, &msend, &mrec, &cnum, &csend, &crec, SERVER_PROTOCOL_VERSION);
 
     if(autoteam && m_teammode && !m_arena && !interm && servmillis - lastfillup > 5000 && refillteams()) lastfillup = servmillis;
 
@@ -4273,7 +4282,7 @@ void initserver(bool dedicated, int argc, char **argv)
     logline(ACLOG_INFO, "logging local AssaultCube server (version %d, protocol %d/%d) now..", AC_VERSION, SERVER_PROTOCOL_VERSION, EXT_VERSION);
 
     copystring(servdesc_current, scl.servdesc_full);
-    servermsinit(scl.master ? scl.master : AC_MASTER_URI, scl.ip, CUBE_SERVINFO_PORT(scl.serverport), dedicated);
+    // servermsinit(scl.master ? scl.master : AC_MASTER_URI, scl.ip, CUBE_SERVINFO_PORT(scl.serverport), dedicated);
 
     if((isdedicated = dedicated))
     {

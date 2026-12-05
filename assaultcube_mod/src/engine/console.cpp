@@ -3,7 +3,7 @@
 #include "cube.h"
 #include "console.h"
 #include "menus.h"
-#include "client/client.h"
+#include "client/Client.h"
 #include "client/clientgame.h"
 
 #include "renderer/api/gl/Texture.h"
@@ -16,8 +16,8 @@
 #include "renderer/world_ocull.h"
 #include "physics.h"
 
-#include "editing.h"
-#include "docs.h"
+// #include "editing.h"
+// #include "docs.h"
 
 #define CONSPAD (FONTH/3)
 

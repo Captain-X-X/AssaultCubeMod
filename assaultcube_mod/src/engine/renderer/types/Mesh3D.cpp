@@ -5,7 +5,7 @@
 #include "../world_light.h"
 #include "../render3D/ShadowRender.h"
 #include "../render_particles.h"
-#include "client/client.h"
+#include "client/Client.h"
 
 extern int dynshadowsize;
 extern int aadynshadow;

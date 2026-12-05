@@ -15,6 +15,9 @@
 #include "physics.h"
 #include "client/clientgame.h"
 
+// sound
+#include "sound/Sound.h"
+
 vector<botent *> bots;
 
 extern int triggertime;
@@ -125,7 +128,7 @@ void CBot::Think()
     // Aim to ideal yaw and pitch
     AimToIdeal();
     // Store current location, to see if the bot is stuck
-    m_vPrevOrigin = m_pMyEnt->o;
+    m_vPrevOrigin = m_pMyEnt->origin;
     // Don't check for stuck if the bot doesn't want to move
     if (!m_pMyEnt->move && !m_pMyEnt->strafe) m_iStuckCheckDelay = max(m_iStuckCheckDelay, lastmillis+100.0f);
     // Move the bot
@@ -136,9 +139,9 @@ void CBot::Think()
 
 void CBot::AimToVec(const vec &o)
 {
-     m_pMyEnt->targetpitch = atan2(o.z-m_pMyEnt->o.z, GetDistance(o))*180/PI;
-     m_pMyEnt->targetyaw = -(float)atan2(o.x - m_pMyEnt->o.x, o.y -
-                                         m_pMyEnt->o.y)/PI*180+180;
+     m_pMyEnt->targetpitch = atan2(o.z-m_pMyEnt->origin.z, GetDistance(o))*180/PI;
+     m_pMyEnt->targetyaw = -(float)atan2(o.x - m_pMyEnt->origin.x, o.y -
+                                         m_pMyEnt->origin.y)/PI*180+180;
 }
 
 void CBot::AimToIdeal()
@@ -270,7 +273,7 @@ void CBot::SendBotInfo()
 
 float CBot::GetDistance(const vec &o)
 {
-     return o.dist(m_pMyEnt->o);
+     return o.dist(m_pMyEnt->origin);
 }
 
 float CBot::GetDistance(const vec &v1, const vec &v2)
@@ -281,7 +284,7 @@ float CBot::GetDistance(const vec &v1, const vec &v2)
 float CBot::GetDistance(entity *e)
 {
      vec v(e->x, e->y, e->z);
-     return v.dist(m_pMyEnt->o);
+     return v.dist(m_pMyEnt->origin);
 }
 
 bool CBot::SelectGun(int Gun)
@@ -301,7 +304,7 @@ bool CBot::SelectGun(int Gun)
 bool CBot::IsVisible(entity *e, bool CheckPlayers)
 {
      vec v(e->x, e->y, e->z);
-     return ::IsVisible(m_pMyEnt->o, v, (CheckPlayers) ? m_pMyEnt : NULL);
+     return ::IsVisible(m_pMyEnt->origin, v, (CheckPlayers) ? m_pMyEnt : NULL);
 }
 
 bool CBot::IsVisible(vec o, int Dir, float flDist, bool CheckPlayers, float *pEndDist)

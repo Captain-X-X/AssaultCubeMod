@@ -36,14 +36,6 @@ public:
     Material* getMaterial() { return m_pMaterial; }
     const Material* getMaterial() const { return m_pMaterial; }
     const Vector4& getTint() const;
-
-    // // operators
-    // void operator=(const Mesh2D& mesh) {
-    //     this->m_mesh = mesh;
-    // }
-    // void operator=(Material* material) {
-    //     this->m_pMaterial = material;
-    // }
 };
 
 #endif

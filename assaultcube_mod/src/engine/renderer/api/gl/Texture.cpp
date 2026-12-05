@@ -3,7 +3,7 @@
 #include "Texture.h"
 #include "glutil.h"
 
-#include "client/client.h"
+#include "client/Client.h"
 #include "lib/stb_image.h"
 
 TextureManager g_TextureMgr;

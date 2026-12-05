@@ -2,7 +2,7 @@
 #include "cube.h"
 
 // client
-#include "engine/client/client.h"
+#include "engine/client/Client.h"
 #include "engine/client/clientgame.h"
 #include "engine/client/Window.h"
 
@@ -26,9 +26,12 @@
 #include "engine/renderer/rendergl.h"
 #include "engine/renderer/world_ocull.h"
 
+// sound
+#include "engine/sound/Sound.h"
+
 //
 #include "engine/physics.h"
-#include "engine/editing.h"
+// #include "engine/world/WorldEditing.h"
 #include "engine/docs.h"
 #include "engine/menus.h"
 #include "engine/scoreboard.h"
@@ -294,7 +297,7 @@ int main(int argc, char **argv)
 
         audiomgr.updateaudio();
 
-        computeraytable(camera1->o.x, camera1->o.y, dynfov());
+        computeraytable(camera1->origin.x, camera1->origin.y, dynfov());
 
         if (!minimized) {
             gl_drawframe(winfo.iWidth, winfo.iHeight, fps < lowfps ? fps / lowfps : (fps > highfps ? fps / highfps : 1.0f), fps);

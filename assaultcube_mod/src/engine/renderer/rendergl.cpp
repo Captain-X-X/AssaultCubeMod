@@ -13,16 +13,17 @@
 #include "render_text.h"
 #include "water.h"
 #include "world_render.h"
-#include "world.h"
+// #include "world.h"
 #include "world_ocull.h"
 #include "world_light.h"
-#include "client/client.h"
+#include "client/Client.h"
 #include "client/clientgame.h"
 #include "bot/bot.h"
 #include "physics.h"
 #include "entities.h"
-#include "editing.h"
+// #include "editing.h"
 #include "menus.h"
+#include "world/WorldEditing.h"
 
 extern int dynshadowsize;
 extern int aadynshadow;
@@ -376,7 +377,7 @@ void renderaboveheadicon(playerent *p)
     glPushMatrix();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_BLEND);
-    glTranslatef(p->o.x, p->o.y, p->o.z+p->aboveeye);
+    glTranslatef(p->origin.x, p->origin.y, p->origin.z+p->aboveeye);
     glRotatef(camera1->yaw-180, 0, 0, 1);
     glColor3f(1.0f, 0.0f, 0.0f);
     Texture* tex = g_TextureMgr.load("packages/misc/com.png");
@@ -486,9 +487,9 @@ void recomputecamera()
             }
             case SM_OVERVIEW: {
                 // TODO : fix water rendering
-                camera1->o.x = mapdims[0] + mapdims[4]/2;
-                camera1->o.y = mapdims[1] + mapdims[5]/2;
-                camera1->o.z = mapdims[7] + 1;
+                camera1->origin.x = mapdims[0] + mapdims[4]/2;
+                camera1->origin.y = mapdims[1] + mapdims[5]/2;
+                camera1->origin.z = mapdims[7] + 1;
                 camera1->pitch = -90;
                 camera1->yaw = 0;
 
@@ -522,7 +523,7 @@ void recomputecamera()
                     lastplayer = p;
                     camera1 = &followcam;
                 }
-                followcam.o = p->o;
+                followcam.origin = p->origin;
 
                 // move camera into the desired direction using physics to avoid getting stuck in map geometry
                 if(player1->spectatemode == SM_FOLLOW3RD) {
@@ -563,7 +564,7 @@ void transplayer()
     glRotatef(-90, 1, 0, 0);
     glScalef(1, -1, 1);
 
-    glTranslatef(-camera1->o.x, -camera1->o.y, -camera1->o.z);
+    glTranslatef(-camera1->origin.x, -camera1->origin.y, -camera1->origin.z);
 }
 
 Matrix4 clipmatrix;
@@ -637,7 +638,7 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
 
     resetcubes();
 
-    render_world(camera1->o.x, camera1->o.y, refract ? camera1->o.z : hf, changelod,
+    render_world(camera1->origin.x, camera1->origin.y, refract ? camera1->origin.z : hf, changelod,
             (int)camera1->yaw, (refract ? 1 : -1)*(int)camera1->pitch, dynfov(), fovy, size, size);
 
     setupstrips();
@@ -793,8 +794,8 @@ void drawminimap(int w, int h)
     physent minicam;
     camera1 = &minicam;
     camera1->type = ENT_CAMERA;
-    camera1->o.x = mapdims[0] + mapdims[4]/2.0f;
-    camera1->o.y = mapdims[1] + mapdims[5]/2.0f;
+    camera1->origin.x = mapdims[0] + mapdims[4]/2.0f;
+    camera1->origin.y = mapdims[1] + mapdims[5]/2.0f;
 
     //float gdim = max(mapdims[4], mapdims[5])+2.0f; //make 1 cube smaller to give it a black edge
     float gdim = max(mapdims[4], mapdims[5]); //no border
@@ -802,7 +803,7 @@ void drawminimap(int w, int h)
     if (!gdim) {
         gdim = ssize/2.0f;
     }
-    camera1->o.z = mapdims[7] + 1;
+    camera1->origin.z = mapdims[7] + 1;
     camera1->pitch = -90;
     camera1->yaw = 0;
 
@@ -825,7 +826,7 @@ void drawminimap(int w, int h)
     glEnable(GL_TEXTURE_2D);
     transplayer();
     resetcubes();
-    render_world(camera1->o.x, camera1->o.y, camera1->o.z, 1.0f,
+    render_world(camera1->origin.x, camera1->origin.y, camera1->origin.z, 1.0f,
             (int)camera1->yaw, (int)camera1->pitch, 90.0f, 90.0f, size, size);
     setupstrips();
     setuptmu(0, "T * P x 2");
@@ -940,13 +941,13 @@ void drawhudgun(int w, int h, float aspect, int farplane)
 
 bool outsidemap(physent *pl)
 {
-    if (pl->o.x < 0 || pl->o.x >= ssize || pl->o.y <0 || pl->o.y > ssize) {
+    if (pl->origin.x < 0 || pl->origin.x >= ssize || pl->origin.y <0 || pl->origin.y > ssize) {
         return true;
     }
-    sqr *s = S((int)pl->o.x, (int)pl->o.y);
+    sqr *s = S((int)pl->origin.x, (int)pl->origin.y);
     return SOLID(s)
-        || pl->o.z < s->floor - (s->type==FHF ? s->vdelta/4 : 0)
-        || pl->o.z > s->ceil  + (s->type==CHF ? s->vdelta/4 : 0);
+        || pl->origin.z < s->floor - (s->type==FHF ? s->vdelta/4 : 0)
+        || pl->origin.z > s->ceil  + (s->type==CHF ? s->vdelta/4 : 0);
 }
 
 float cursordepth = 0.9f;
@@ -999,7 +1000,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     fovy = 2*atan2(tan(float(dynfov())/2*RAD), aspect)/RAD;
 
     float hf = hdr.waterlevel-0.3f;
-    bool underwater = camera1->o.z<hf;
+    bool underwater = camera1->origin.z<hf;
 
     glFogi(GL_FOG_START, (fog+64)/8);
     glFogi(GL_FOG_END, fog);
@@ -1042,7 +1043,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
 
     resetcubes();
 
-    render_world(camera1->o.x, camera1->o.y, camera1->o.z, changelod,
+    render_world(camera1->origin.x, camera1->origin.y, camera1->origin.z, changelod,
             (int)camera1->yaw, (int)camera1->pitch, dynfov(), fovy, w, h);
 
     setupstrips();
@@ -1111,7 +1112,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     glDisable(GL_TEXTURE_2D);
 
     if(editmode) {
-        if(cursordepth==1.0f) worldpos = camera1->o;
+        if(cursordepth==1.0f) worldpos = camera1->origin;
         enablepolygonoffset(GL_POLYGON_OFFSET_LINE);
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         glDepthMask(GL_FALSE);
@@ -1281,7 +1282,7 @@ void renderclient(playerent *d, const char *mdlname, const char *vwepname, int t
     // int varseed = (int)(size_t)d;
     int anim = ANIM_IDLE|ANIM_LOOP;
     float speed = 0.0;
-    vec o(d->o);
+    Vector3 o(d->origin);
     o.z -= d->eyeheight;
     int basetime = -((int)(size_t)d&0xFFF);
     if(d->state==CS_DEAD)

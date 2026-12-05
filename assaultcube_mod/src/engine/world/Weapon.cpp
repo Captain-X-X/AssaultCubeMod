@@ -1,12 +1,18 @@
 // weapon.cpp: all shooting and effects code
 
-#include "cube.h"
+#include "pch.h"
+#include "Weapon.h"
 #include "bot/bot.h"
 #include "hudgun.h"
 #include "physics.h"
+
+// client
 #include "client/clientgame.h"
+
+// server
 #include "server/protocol.h"
-#include "editing.h"
+
+// renderer
 #include "renderer/rendergl.h"
 #include "renderer/render_hud.h"
 #include "renderer/render3D/ModelRender.h"
@@ -14,12 +20,12 @@
 #include "renderer/render_text.h"
 #include "renderer/world_light.h"
 
+// sound
+#include "sound/Sound.h"
+
 VARP(autoreload, 0, 1, 1);
 VARP(akimboautoswitch, 0, 1, 1);
 VARP(akimboendaction, 0, 3, 3); // 0: switch to knife, 1: stay with pistol (if has ammo), 2: switch to grenade (if possible), 3: switch to primary (if has ammo) - all fallback to previous one w/o ammo for target
-
-sgray sgr[SGRAYS*3];
-sgray pat[SGRAYS*3]; // DEBUG 2011may27
 
 int burstshotssettings[NUMGUNS] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, };
 
@@ -33,26 +39,26 @@ void checkweaponswitch()
 {
     if(!player1->weaponchanging) return;
     int timeprogress = lastmillis-player1->weaponchanging;
-    if(timeprogress>weapon::weaponchangetime)
+    if(timeprogress>Weapon::weaponchangetime)
     {
         addmsg(SV_WEAPCHANGE, "ri", player1->weaponsel->type);
         player1->weaponchanging = 0;
     }
-    else if(timeprogress>(weapon::weaponchangetime>>1) && player1->weaponsel != player1->nextweaponsel)
+    else if(timeprogress>(Weapon::weaponchangetime>>1) && player1->weaponsel != player1->nextweaponsel)
     {
         player1->prevweaponsel = player1->weaponsel;
         player1->weaponsel = player1->nextweaponsel;
     }
 }
 
-void selectweapon(weapon *w)
+void selectweapon(Weapon *w)
 {
     if(!w || !player1->weaponsel->deselectable()) return;
     if(w->selectable())
     {
         int i = w->type;
         // substitute akimbo
-        weapon *akimbo = player1->weapons[GUN_AKIMBO];
+        Weapon* akimbo = player1->weapons[GUN_AKIMBO];
         if(w->type==GUN_PISTOL && akimbo->selectable()) w = akimbo;
 
         player1->weaponswitch(w);
@@ -80,14 +86,14 @@ void shiftweapon(int *s)
     {
         if(!player1->weaponsel->deselectable()) return;
 
-        weapon *curweapon = player1->weaponsel;
-        weapon *akimbo = player1->weapons[GUN_AKIMBO];
+        Weapon* curweapon = player1->weaponsel;
+        Weapon* akimbo = player1->weapons[GUN_AKIMBO];
 
         // collect available weapons
-        vector<weapon *> availweapons;
+        vector<Weapon*> availweapons;
         loopi(NUMGUNS)
         {
-            weapon *w = player1->weapons[i];
+            Weapon* w = player1->weapons[i];
             if(!w) continue;
             if(w->selectable() || w==curweapon || (w->type==GUN_PISTOL && player1->akimbo))
             {
@@ -110,7 +116,7 @@ void shiftweapon(int *s)
         if(!num || curidx<0) return;
         int idx = (curidx + *s) % num;
         if(idx<0) idx += num;
-        weapon *next = availweapons[idx];
+        Weapon* next = availweapons[idx];
         if(next->type!=player1->weaponsel->type) // different weapon
         {
             selectweapon(next);
@@ -168,229 +174,9 @@ COMMANDN(reload, selfreload, "");
 int lastsgs_hits = 0;
 int lastsgs_dmgt = 0;
 
-void createrays(vec &from, vec &to) // create random spread of rays for the shotgun
-{
-    // 2011jan17:ft: once this basic approach has been agreed upon this function should be optimized
-    // 2011may27:ft: indeed
-    vec dir = vec(from).sub(to);
-    float f = dir.magnitude() / 10.0f;
-    dir.normalize();
-    vec spoke;
-    spoke.orthogonal(dir);
-    spoke.normalize();
-    spoke.mul(f);
-    loopk(3)
-    {
-        float rnddir = rndscale(2*M_PI);
-        loopi(SGRAYS)
-        {
-            int j = k * SGRAYS;
-            sgr[j+i].ds = k; //2011jun18 - damage-independent-section-indicator .. not: k==0 ? SGSEGDMG_O : (k==1? SGSEGDMG_M: SGSEGDMG_C);
-            vec p(spoke);
-            float base = 0.0f;
-            int wrange = 50;
-            switch(sgr[j+i].ds)
-            {
-                case 0:/* SGSEGDMG_O:*/  base = SGCObase/100.0f; wrange = SGCOrange; break;
-                case 1:/* SGSEGDMG_M:*/  base = SGCMbase/100.0f; wrange = SGCMrange; break;
-                case 2:/* SGSEGDMG_C:*/
-                default:          base = SGCCbase/100.0f; wrange = SGCCrange; break;
-            }
-            int rndmul = rnd(wrange);
-            float veclen = base + rndmul/100.0f;
-            p.mul( veclen );
-        
-            p.rotate( 2*M_PI/SGRAYS * i + rnddir , dir );
-            vec rray = vec(to);
-            float nvl = veclen / ( ( SGCObase / 100.0f ) + ( SGCOrange / 100.0f ) );
-            vec pbv = vec( nvl, 0, 0);
-            pbv.rotate( 2*M_PI/SGRAYS * i + rnddir, vec( 0, 0, 1) );
-            pat[j+i].ds = int(veclen*100);
-            pat[j+i].rv = pbv;
-            rray.add(p);
-            sgr[j+i].rv = rray;
-        }
-    }
-}
-
-static inline bool intersectbox(const vec &o, const vec &rad, const vec &from, const vec &to, vec *end) // if lineseg hits entity bounding box
-{
-    const vec *p;
-    vec v = to, w = o;
-    v.sub(from);
-    w.sub(from);
-    float c1 = w.dot(v);
-
-    if(c1<=0) p = &from;
-    else
-    {
-        float c2 = v.squaredlen();
-        if(c2<=c1) p = &to;
-        else
-        {
-            float f = c1/c2;
-            v.mul(f).add(from);
-            p = &v;
-        }
-    }
-
-    if(p->x <= o.x+rad.x
-       && p->x >= o.x-rad.x
-       && p->y <= o.y+rad.y
-       && p->y >= o.y-rad.y
-       && p->z <= o.z+rad.z
-       && p->z >= o.z-rad.z)
-    {
-        if(end) *end = *p;
-        return true;
-    }
-    return false;
-}
-
-static inline bool intersectsphere(const vec &from, const vec &to, vec center, float radius, float &dist)
-{
-    vec ray(to);
-    ray.sub(from);
-    center.sub(from);
-    float v = center.dot(ray),
-          inside = radius*radius - center.squaredlen();
-    if(inside < 0 && v < 0) return false;
-    float raysq = ray.squaredlen(), d = inside*raysq + v*v;
-    if(d < 0) return false;
-    dist = (v - sqrtf(d)) / raysq;
-    return dist >= 0 && dist <= 1;
-}
-
-static inline bool intersectcylinder(const vec &from, const vec &to, const vec &start, const vec &end, float radius, float &dist)
-{
-    vec d(end), m(from), n(to);
-    d.sub(start);
-    m.sub(start);
-    n.sub(from);
-    float md = m.dot(d),
-          nd = n.dot(d),
-          dd = d.squaredlen();
-    if(md < 0 && md + nd < 0) return false;
-    if(md > dd && md + nd > dd) return false;
-    float nn = n.squaredlen(),
-          mn = m.dot(n),
-          a = dd*nn - nd*nd,
-          k = m.squaredlen() - radius*radius,
-          c = dd*k - md*md;
-    if(fabs(a) < 0.005f)
-    {
-        if(c > 0) return false;
-        if(md < 0) dist = -mn / nn;
-        else if(md > dd) dist = (nd - mn) / nn;
-        else dist = 0;
-        return true;
-    }
-    else if(c > 0)
-    {
-        float b = dd*mn - nd*md,
-              discrim = b*b - a*c;
-        if(discrim < 0) return false;
-        dist = (-b - sqrtf(discrim)) / a;
-    }
-    else dist = 0;
-    float offset = md + dist*nd;
-    if(offset < 0)
-    {
-        if(nd <= 0) return false;
-        dist = -md / nd;
-        if(k + dist*(2*mn + dist*nn) > 0) return false;
-    }
-    else if(offset > dd)
-    {
-        if(nd >= 0) return false;
-        dist = (dd - md) / nd;
-        if(k + dd - 2*md + dist*(2*(mn-nd) + dist*nn) > 0) return false;
-    }
-    return dist >= 0 && dist <= 1;
-}
-
-
-int intersect(playerent *d, const vec &from, const vec &to, vec *end)
-{
-    float dist;
-    if(d->head.x >= 0)
-    {
-        if(intersectsphere(from, to, d->head, HEADSIZE, dist))
-        {
-            if(end) (*end = to).sub(from).mul(dist).add(from);
-            return 2;
-        }
-    }
-    float y = d->yaw*RAD, p = (d->pitch/4+90)*RAD, c = cosf(p);
-    vec bottom(d->o), top(sinf(y)*c, -cosf(y)*c, sinf(p))/*, mid(top)*/;
-    bottom.z -= d->eyeheight;
-    float h = d->eyeheight /*+ d->aboveeye*/; // this mod makes the shots pass over the shoulders
-//     mid.mul(h*0.5).add(bottom);            // this mod divides the hitbox in 2
-    top.mul(h).add(bottom);
-    if( intersectcylinder(from, to, bottom, top, d->radius, dist) ) // FIXME if using 2 hitboxes
-    {
-        if(end) (*end = to).sub(from).mul(dist).add(from);
-        return 1;
-    }
-    return 0;
-
-#if 0
-    const float eyeheight = d->eyeheight;
-    vec o(d->o);
-    o.z += (d->aboveeye - eyeheight)/2;
-    return intersectbox(o, vec(d->radius, d->radius, (d->aboveeye + eyeheight)/2), from, to, end) ? 1 : 0;
-#endif
-}
-
-bool intersect(entity *e, const vec &from, const vec &to, vec *end)
-{
-    MapModelInfo_S* mmi = GetMapModelInfo(e->attr2);
-    if(mmi == nullptr || !mmi->h) return false;
-
-    float lo = float(S(e->x, e->y)->floor+mmi->zoff+e->attr3);
-    return intersectbox(vec(e->x, e->y, lo+mmi->h/2.0f), vec(mmi->rad, mmi->rad, mmi->h/2.0f), from, to, end);
-}
-
-playerent *intersectclosest(const vec &from, const vec &to, playerent *at, float &bestdist, int &hitzone, bool aiming = true)
-{
-    playerent *best = NULL;
-    bestdist = 1e16f;
-    int zone;
-    if(at!=player1 && player1->state==CS_ALIVE && (zone = intersect(player1, from, to)))
-    {
-        best = player1;
-        bestdist = at->o.dist(player1->o);
-        hitzone = zone;
-    }
-    loopv(players)
-    {
-        playerent *o = players[i];
-        if(!o || o==at || (o->state!=CS_ALIVE && (aiming || (o->state!=CS_EDITING && o->state!=CS_LAGGED)))) continue;
-        float dist = at->o.dist(o->o);
-        if(dist < bestdist && (zone = intersect(o, from, to)))
-        {
-            best = o;
-            bestdist = dist;
-            hitzone = zone;
-        }
-    }
-    return best;
-}
-
-playerent *playerincrosshair()
-{
-    if(camera1->type == ENT_PLAYER || (camera1->type == ENT_CAMERA && player1->spectatemode == SM_DEATHCAM))
-    {
-        float dist;
-        int hitzone;
-        return intersectclosest(camera1->o, worldpos, (playerent *)camera1, dist, hitzone, false);
-    }
-    else return NULL;
-}
-
 void damageeffect(int damage, playerent *d)
 {
-    particle_splash(PART_BLOOD, damage/10, 1000, d->o);
+    particle_splash(PART_BLOOD, damage/10, 1000, d->origin);
 }
 
 struct hitweap
@@ -412,7 +198,7 @@ inline void attackevent(playerent *owner, int weapon)
 
 vector<hitmsg> hits;
 
-void hit(int damage, playerent *d, playerent *at, const vec &vel, int gun, bool gib, int info)
+void hit(int damage, playerent *d, playerent *at, const Vector3& vel, int gun, bool gib, int info)
 {
     if(d==player1 || d->type==ENT_BOT || !m_mp(gamemode)) d->hitpush(damage, vel, at, gun);
 
@@ -435,7 +221,7 @@ void hit(int damage, playerent *d, playerent *at, const vec &vel, int gun, bool 
         {
             h.dir = ivec(0, 0, 0);
             d->damageroll(damage);
-            updatedmgindicator(at->o);
+            updatedmgindicator(at->origin);
             damageblend(damage);
             damageeffect(damage, d);
             audiomgr.playsound(S_PAIN6, SP_HIGH);
@@ -449,17 +235,17 @@ void hit(int damage, playerent *d, playerent *at, const vec &vel, int gun, bool 
     }
 }
 
-void hitpush(int damage, playerent *d, playerent *at, vec &from, vec &to, int gun, bool gib, int info)
+void hitpush(int damage, playerent *d, playerent *at, Vector3& from, Vector3& to, int gun, bool gib, int info)
 {
-    vec v(to);
+    Vector3 v(to);
     v.sub(from);
     v.normalize();
     hit(damage, d, at, v, gun, gib, info);
 }
 
-float expdist(playerent *o, vec &dir, const vec &v)
+float expdist(playerent *o, Vector3& dir, const Vector3& v)
 {
-    vec middle = o->o;
+    Vector3 middle = o->origin;
     middle.z += (o->aboveeye-o->eyeheight)/2;
     float dist = middle.dist(v, dir);
     dir.div(dist);
@@ -467,10 +253,10 @@ float expdist(playerent *o, vec &dir, const vec &v)
     return dist;
 }
 
-void radialeffect(playerent *o, vec &v, int qdam, playerent *at, int gun)
+void radialeffect(playerent *o, Vector3& v, int qdam, playerent *at, int gun)
 {
     if(o->state!=CS_ALIVE) return;
-    vec dir;
+    Vector3 dir;
     float dist = expdist(o, dir, v);
     if(dist<EXPDAMRAD)
     {
@@ -480,7 +266,7 @@ void radialeffect(playerent *o, vec &v, int qdam, playerent *at, int gun)
     }
 }
 
-vector<bounceent *> bounceents;
+vector<bounceent*> bounceents;
 
 void removebounceents(playerent *owner)
 {
@@ -516,7 +302,7 @@ void renderbounceents()
         bounceent *p = bounceents[i];
         if(!p) continue;
         string model;
-        vec o(p->o);
+        Vector3 o(p->origin);
 
         int anim = ANIM_MAPMODEL, basetime = 0;
         switch(p->bouncetype)
@@ -573,9 +359,9 @@ void addgib(playerent *d)
         p->timetolive = gibttl+rnd(10)*100;
         p->bouncetype = BT_GIB;
 
-        p->o = d->o;
-        p->o.z -= d->aboveeye;
-        p->inwater = hdr.waterlevel>p->o.z;
+        p->origin = d->origin;
+        p->origin.z -= d->aboveeye;
+        p->inwater = hdr.waterlevel>p->origin.z;
 
         p->yaw = (float)rnd(360);
         p->pitch = (float)rnd(360);
@@ -595,12 +381,12 @@ void addgib(playerent *d)
     }
 }
 
-void shorten(vec &from, vec &target, float dist)
+void shorten(Vector3& from, Vector3& target, float dist)
 {
     target.sub(from).mul(min(1.0f, dist)).add(from);
 }
 
-void raydamage(vec &from, vec &to, playerent *d)
+void raydamage(Vector3& from, Vector3& to, playerent *d)
 {
     int dam = d->weaponsel->info.damage;
     int hitzone = -1;
@@ -654,7 +440,7 @@ void raydamage(vec &from, vec &to, playerent *d)
                 if(SGDMGBONUS)
                 {
                     float d2o = SGDMGDISTB;
-                    if(o) d2o = vec(from).sub(o->o).magnitude();
+                    if(o) d2o = Vector3(from).sub(o->origin).magnitude();
                     if(d2o <= (SGDMGDISTB/10.0f) && numhits)
                     {
                         /*
@@ -673,7 +459,7 @@ void raydamage(vec &from, vec &to, playerent *d)
                 //              int dmgreal = (SGSEGDMG_O * numhits_o + SGSEGDMG_M * numhits_m + SGSEGDMG_C * numhits_c)/3;
                 /*
                  float d2o = SGBONUSDIST;
-                 if(o) d2o = vec(from).sub(o->o).magnitude();
+                 if(o) d2o = Vector3(from).sub(o->origin).magnitude();
                  if(d2o <= (SGBONUSDIST/10.0f) && numhits)
                  {
                  dmgreal += (SGMAXDMGABS-SGMAXDMGLOC);
@@ -791,17 +577,22 @@ void accuracyreset()
 COMMAND(accuracyreset, "");
 // weapon
 
-weapon::weapon(class playerent *owner, int type) : type(type), owner(owner), info(guns[type]),
-    ammo(owner->ammo[type]), mag(owner->mag[type]), gunwait(owner->gunwait[type]), reloading(0)
+Weapon::Weapon(class playerent *owner, int type) 
+    : type(type), owner(owner), info(guns[type]), ammo(owner->ammo[type]), 
+        mag(owner->mag[type]), gunwait(owner->gunwait[type]), reloading(0)
 {
+
 }
 
-const int weapon::weaponchangetime = 400;
-const float weapon::weaponbeloweye = 0.2f;
+const int Weapon::weaponchangetime = 400;
+const float Weapon::weaponbeloweye = 0.2f;
 
-int weapon::flashtime() const { return max((int)info.attackdelay, 120)/4; }
+int Weapon::flashtime() const
+{
+    return max((int)info.attackdelay, 120) / 4;
+}
 
-void weapon::sendshoot(vec &from, vec &to, int millis)
+void Weapon::sendshoot(Vector3& from, Vector3& to, int millis)
 {
     if(owner!=player1) return;
     owner->shoot = true;
@@ -811,21 +602,21 @@ void weapon::sendshoot(vec &from, vec &to, int millis)
     player1->pstatshots[player1->weaponsel->type]++; //NEW
 }
 
-bool weapon::modelattacking()
+bool Weapon::modelattacking()
 {
     int animtime = min(owner->gunwait[owner->weaponsel->type], (int)owner->weaponsel->info.attackdelay);
     if(lastmillis - owner->lastaction < animtime) return true;
     else return false;
 }
 
-void weapon::attacksound()
+void Weapon::attacksound()
 {
     if(info.sound == S_NULL) return;
     bool local = (owner == player1);
     audiomgr.playsound(info.sound, owner, local ? SP_HIGH : SP_NORMAL);
 }
 
-bool weapon::reload(bool autoreloaded)
+bool Weapon::reload(bool autoreloaded)
 {
     if(mag>=info.magsize || ammo<=0) return false;
     updatelastaction(owner);
@@ -852,7 +643,7 @@ bool weapon::reload(bool autoreloaded)
 
 VARP(oldfashionedgunstats, 0, 0, 1);
 
-void weapon::renderstats()
+void Weapon::renderstats()
 {
     char gunstats[64];
     sprintf(gunstats, oldfashionedgunstats ? "%i/%i" : "%i", mag, ammo);
@@ -873,10 +664,10 @@ static int recoilincrease = 2; //VAR(recoilincrease, 1, 2, 10);
 static int recoilbase = 40;//VAR(recoilbase, 0, 40, 1000);
 static int maxrecoil = 1000;//VAR(maxrecoil, 0, 1000, 1000);
 
-void weapon::attackphysics(vec &from, vec &to) // physical fx to the owner
+void Weapon::attackphysics(Vector3& from, Vector3& to) // physical fx to the owner
 {
     const guninfo &g = info;
-    vec unitv;
+    Vector3 unitv;
     float dist = to.dist(from, unitv);
     float f = dist/1000;
     int spread = dynspread();
@@ -886,30 +677,30 @@ void weapon::attackphysics(vec &from, vec &to) // physical fx to the owner
     if(spread>1)
     {
         #define RNDD (rnd(spread)-spread/2)*f
-        vec r(RNDD, RNDD, RNDD);
+        Vector3 r(RNDD, RNDD, RNDD);
         to.add(r);
         #undef RNDD
     }
     // kickback & recoil
     if(recoiltest)
     {
-        owner->vel.add(vec(unitv).mul(recoil/dist).mul(owner->crouching ? 0.75 : 1.0f));
+        owner->vel.add(Vector3(unitv).mul(recoil/dist).mul(owner->crouching ? 0.75 : 1.0f));
         owner->pitchvel = min(powf(shots/(float)(recoilincrease), 2.0f)+(float)(recoilbase)/10.0f, (float)(maxrecoil)/10.0f);
     }
     else
     {
-        owner->vel.add(vec(unitv).mul(recoil/dist).mul(owner->crouching ? 0.75 : 1.0f));
+        owner->vel.add(Vector3(unitv).mul(recoil/dist).mul(owner->crouching ? 0.75 : 1.0f));
         owner->pitchvel = min(powf(shots/(float)(g.recoilincrease), 2.0f)+(float)(g.recoilbase)/10.0f, (float)(g.maxrecoil)/10.0f);
     }
 }
 
 VARP(righthanded, 0, 1, 1); // flowtron 20090727
 
-void weapon::renderhudmodel(int lastaction, int index)
+void Weapon::renderhudmodel(int lastaction, int index)
 {
     playerent *p = owner;
-    vec unitv;
-    float dist = worldpos.dist(p->o, unitv);
+    Vector3 unitv;
+    float dist = worldpos.dist(p->origin, unitv);
     unitv.div(dist);
 
     weaponmove wm;
@@ -922,25 +713,25 @@ void weapon::renderhudmodel(int lastaction, int index)
     g_ModelRender.renderModel(path, wm.anim|ANIM_DYNALLOC|(righthanded==index ? ANIM_MIRROR : 0)|(emit ? ANIM_PARTICLE : 0), 0, -1, wm.pos, p->yaw+90, p->pitch+wm.k_rot, 40.0f, wm.basetime, NULL, NULL, 1.28f);
 }
 
-void weapon::updatetimers(int millis)
+void Weapon::updatetimers(int millis)
 {
     if(gunwait) gunwait = max(gunwait - (millis-owner->lastaction), 0);
 }
 
-void weapon::onselecting()
+void Weapon::onselecting()
 {
     updatelastaction(owner);
     audiomgr.playsound(S_GUNCHANGE, owner == player1? SP_HIGH : SP_NORMAL);
 }
 
-void weapon::renderhudmodel() { renderhudmodel(owner->lastaction); }
-void weapon::renderaimhelp(bool teamwarning) { drawcrosshair(owner, teamwarning ? CROSSHAIR_TEAMMATE : owner->weaponsel->type + 3); }
-int weapon::dynspread() { return info.spread; }
-float weapon::dynrecoil() { return info.recoil; }
-bool weapon::selectable() { return this != owner->weaponsel && owner->state == CS_ALIVE && !owner->weaponchanging; }
-bool weapon::deselectable() { return !reloading; }
+void Weapon::renderhudmodel() { renderhudmodel(owner->lastaction); }
+void Weapon::renderaimhelp(bool teamwarning) { drawcrosshair(owner, teamwarning ? CROSSHAIR_TEAMMATE : owner->weaponsel->type + 3); }
+int Weapon::dynspread() { return info.spread; }
+float Weapon::dynrecoil() { return info.recoil; }
+bool Weapon::selectable() { return this != owner->weaponsel && owner->state == CS_ALIVE && !owner->weaponchanging; }
+bool Weapon::deselectable() { return !reloading; }
 
-void weapon::equipplayer(playerent *pl)
+void Weapon::equipplayer(playerent *pl)
 {
     if(!pl) return;
     pl->weapons[GUN_ASSAULT] = new assaultrifle(pl);
@@ -958,7 +749,7 @@ void weapon::equipplayer(playerent *pl)
     pl->setnextprimary(GUN_ASSAULT);
 }
 
-bool weapon::valid(int id) { return id>=0 && id<NUMGUNS; }
+bool Weapon::valid(int id) { return id>=0 && id<NUMGUNS; }
 
 // grenadeent
 
@@ -987,21 +778,21 @@ void grenadeent::explode()
 {
     if(nadestate!=NS_ACTIVATED && nadestate!=NS_THROWN ) return;
     nadestate = NS_EXPLODED;
-    static vec n(0,0,0);
+    static Vector3 n(0,0,0);
     hits.setsize(0);
     splash();
     if(local)
         addmsg(SV_EXPLODE, "ri3iv", lastmillis, GUN_GRENADE, millis, hits.length(), hits.length()*sizeof(hitmsg)/sizeof(int), hits.getbuf());
-    audiomgr.playsound(S_FEXPLODE, &o);
+    audiomgr.playsound(S_FEXPLODE, &origin);
 }
 
 void grenadeent::splash()
 {
-    particle_splash(PART_SPARK, 50, 300, o);
-    particle_fireball(PART_FIREBALL, o);
-    addscorchmark(o);
-    adddynlight(NULL, o, 16, 200, 100, 255, 255, 224);
-    adddynlight(NULL, o, 16, 600, 600, 192, 160, 128);
+    particle_splash(PART_SPARK, 50, 300, origin);
+    particle_fireball(PART_FIREBALL, origin);
+    addscorchmark(origin);
+    adddynlight(NULL, origin, 16, 200, 100, 255, 255, 224);
+    adddynlight(NULL, origin, 16, 600, 600, 192, 160, 128);
     if(owner == player1)
     {
         accuracym[GUN_GRENADE].shots++;
@@ -1012,16 +803,16 @@ void grenadeent::splash()
     }
     int damage = guns[GUN_GRENADE].damage;
 
-    radialeffect(owner->type == ENT_BOT ? player1 : owner, o, damage, owner, GUN_GRENADE);
+    radialeffect(owner->type == ENT_BOT ? player1 : owner, origin, damage, owner, GUN_GRENADE);
     loopv(players)
     {
         playerent *p = players[i];
         if(!p) continue;
-        radialeffect(p, o, damage, owner, GUN_GRENADE);
+        radialeffect(p, origin, damage, owner, GUN_GRENADE);
     }
 }
 
-void grenadeent::activate(const vec &from, const vec &to)
+void grenadeent::activate(const Vector3& from, const Vector3& to)
 {
     if(nadestate!=NS_NONE) return;
     nadestate = NS_ACTIVATED;
@@ -1037,27 +828,27 @@ void grenadeent::activate(const vec &from, const vec &to)
     }
 }
 
-void grenadeent::_throw(const vec &from, const vec &vel)
+void grenadeent::_throw(const Vector3& from, const Vector3& vel)
 {
     if(nadestate!=NS_ACTIVATED) return;
     nadestate = NS_THROWN;
     this->vel = vel;
-    this->o = from;
+    this->origin = from;
     this->resetinterp();
-    inwater = hdr.waterlevel>o.z;
+    inwater = hdr.waterlevel>origin.z;
     if(local)
     {
-        addmsg(SV_THROWNADE, "ri7", int(o.x*DMF), int(o.y*DMF), int(o.z*DMF), int(vel.x*DMF), int(vel.y*DMF), int(vel.z*DMF), lastmillis-millis);
+        addmsg(SV_THROWNADE, "ri7", int(origin.x*DMF), int(origin.y*DMF), int(origin.z*DMF), int(vel.x*DMF), int(vel.y*DMF), int(vel.z*DMF), lastmillis-millis);
         audiomgr.playsound(S_GRENADETHROW, SP_HIGH);
     }
     else audiomgr.playsound(S_GRENADETHROW, owner);
 }
 
-void grenadeent::moveoutsidebbox(const vec &direction, playerent *boundingbox)
+void grenadeent::moveoutsidebbox(const Vector3& direction, playerent *boundingbox)
 {
     vel = direction;
-    o = boundingbox->o;
-    inwater = hdr.waterlevel>o.z;
+    origin = boundingbox->origin;
+    inwater = hdr.waterlevel>origin.z;
 
     boundingbox->cancollide = false;
     loopi(10) moveplayer(this, 10, true, 10);
@@ -1069,27 +860,31 @@ bool grenadeent::applyphysics() { return nadestate==NS_THROWN; }
 
 void grenadeent::oncollision()
 {
-    if(distsincebounce>=1.5f) audiomgr.playsound(S_GRENADEBOUNCE1+rnd(2), &o);
+    if(distsincebounce>=1.5f) audiomgr.playsound(S_GRENADEBOUNCE1+rnd(2), &origin);
     distsincebounce = 0.0f;
 }
 
-void grenadeent::onmoved(const vec &dist)
+void grenadeent::onmoved(const Vector3& dist)
 {
     distsincebounce += dist.magnitude();
 }
 
 // grenades
 
-grenades::grenades(playerent *owner) : weapon(owner, GUN_GRENADE), inhandnade(NULL), throwwait((13*1000)/40), throwmillis(0), state(GST_NONE) {}
+grenades::grenades(playerent *owner) 
+    : Weapon(owner, GUN_GRENADE), inhandnade(NULL), throwwait((13*1000)/40), throwmillis(0), state(GST_NONE)
+{
+
+}
 
 int grenades::flashtime() const { return 0; }
 
 bool grenades::busy() { return state!=GST_NONE; }
 
-bool grenades::attack(vec &targ)
+bool grenades::attack(Vector3& targ)
 {
     int attackmillis = lastmillis-owner->lastaction;
-    vec &to = targ;
+    Vector3& to = targ;
 
     bool quickwait = attackmillis*3>=gunwait && !(m_arena && m_teammode && arenaintermission);
     bool waitdone = attackmillis>=gunwait && quickwait;
@@ -1129,7 +924,7 @@ bool grenades::attack(vec &targ)
     return true;
 }
 
-void grenades::attackfx(const vec &from, const vec &to, int millis) // other player's grenades
+void grenades::attackfx(const Vector3& from, const Vector3& to, int millis) // other player's grenades
 {
     throwmillis = lastmillis-millis;
     if(millis == 0) audiomgr.playsound(S_GRENADEPULL, owner); // activate
@@ -1152,7 +947,7 @@ int grenades::modelanim()
     return ANIM_GUN_IDLE;
 }
 
-void grenades::activatenade(const vec &to)
+void grenades::activatenade(const Vector3& to)
 {
     if(!mag) return;
     throwmillis = 0;
@@ -1165,7 +960,7 @@ void grenades::activatenade(const vec &to)
     gunwait = info.attackdelay;
     owner->lastattackweapon = this;
     state = GST_INHAND;
-    inhandnade->activate(owner->o, to);
+    inhandnade->activate(owner->origin, to);
 }
 
 void grenades::thrownade()
@@ -1174,15 +969,15 @@ void grenades::thrownade()
     quicknade = false;
     if(!inhandnade) return;
     const float speed = cosf(RAD*owner->pitch);
-    vec vel(sinf(RAD*owner->yaw)*speed, -cosf(RAD*owner->yaw)*speed, sinf(RAD*owner->pitch));
+    Vector3 vel(sinf(RAD*owner->yaw)*speed, -cosf(RAD*owner->yaw)*speed, sinf(RAD*owner->pitch));
     vel.mul(1.5f);
     thrownade(vel);
 }
 
-void grenades::thrownade(const vec &vel)
+void grenades::thrownade(const Vector3& vel)
 {
     inhandnade->moveoutsidebbox(vel, owner);
-    inhandnade->_throw(inhandnade->o, vel);
+    inhandnade->_throw(inhandnade->origin, vel);
     inhandnade = NULL;
 
     throwmillis = lastmillis;
@@ -1193,7 +988,7 @@ void grenades::thrownade(const vec &vel)
 
 void grenades::dropnade()
 {
-    vec n(0,0,0);
+    Vector3 n(0,0,0);
     thrownade(n);
 }
 
@@ -1204,7 +999,7 @@ void grenades::renderstats()
     draw_text(gunstats, 830, 823);
 }
 
-bool grenades::selectable() { return weapon::selectable() && state != GST_INHAND && mag; }
+bool grenades::selectable() { return Weapon::selectable() && state != GST_INHAND && mag; }
 void grenades::reset() { throwmillis = 0; state = GST_NONE; }
 
 void grenades::onselecting() { reset(); audiomgr.playsound(S_GUNCHANGE); }
@@ -1221,9 +1016,9 @@ void grenades::removebounceent(bounceent *b)
 
 // gun base class
 
-gun::gun(playerent *owner, int type) : weapon(owner, type) {}
+gun::gun(playerent *owner, int type) : Weapon(owner, type) {}
 
-bool gun::attack(vec &targ)
+bool gun::attack(Vector3& targ)
 {
     int attackmillis = lastmillis-owner->lastaction - gunwait;
     if(attackmillis<0) return false;
@@ -1255,8 +1050,8 @@ bool gun::attack(vec &targ)
 
     if(burstshotssettings[this->type] > 0 && shots >= burstshotssettings[this->type]) owner->attacking = false;
 
-    vec from = owner->o;
-    vec to = targ;
+    Vector3 from = owner->origin;
+    Vector3 to = targ;
     from.z -= weaponbeloweye;
 
     attackphysics(from, to);
@@ -1275,7 +1070,7 @@ bool gun::attack(vec &targ)
     return true;
 }
 
-void gun::attackfx(const vec &from, const vec &to, int millis)
+void gun::attackfx(const Vector3& from, const Vector3& to, int millis)
 {
     traceresult_s tr;
     TraceLine(from, to, owner, true, &tr);
@@ -1286,26 +1081,38 @@ void gun::attackfx(const vec &from, const vec &to, int millis)
     attacksound();
 }
 
-int gun::modelanim() { return modelattacking() ? ANIM_GUN_SHOOT|ANIM_LOOP : ANIM_GUN_IDLE; }
-void gun::checkautoreload() { if(autoreload && owner==player1 && !mag) reload(true); }
+int gun::modelanim()
+{
+    return modelattacking() ? ANIM_GUN_SHOOT|ANIM_LOOP : ANIM_GUN_IDLE;
+}
 
+void gun::checkautoreload()
+{
+    if (autoreload && owner==player1 && !mag) {
+        reload(true); 
+    }
+}
 
 // shotgun
 
-shotgun::shotgun(playerent *owner) : gun(owner, GUN_SHOTGUN) {}
+shotgun::shotgun(playerent *owner) 
+    : gun(owner, GUN_SHOTGUN)
+{
 
-void shotgun::attackphysics(vec &from, vec &to)
+}
+
+void shotgun::attackphysics(Vector3& from, Vector3& to)
 {
     createrays(from, to);
     gun::attackphysics(from, to);
 }
 
-bool shotgun::attack(vec &targ)
+bool shotgun::attack(Vector3& targ)
 {
     return gun::attack(targ);
 }
 
-void shotgun::attackfx(const vec &from, const vec &to, int millis)
+void shotgun::attackfx(const Vector3& from, const Vector3& to, int millis)
 {
     loopi(SGRAYS) particle_splash(PART_SPARK, 5, 200, sgr[i].rv);
 
@@ -1315,13 +1122,13 @@ void shotgun::attackfx(const vec &from, const vec &to, int millis)
     attacksound();
 }
 
-bool shotgun::selectable() { return weapon::selectable() && !m_noprimary && this == owner->primweap; }
+bool shotgun::selectable() { return Weapon::selectable() && !m_noprimary && this == owner->primweap; }
 
 
 // subgun
 
 subgun::subgun(playerent *owner) : gun(owner, GUN_SUBGUN) {}
-bool subgun::selectable() { return weapon::selectable() && !m_noprimary && this == owner->primweap; }
+bool subgun::selectable() { return Weapon::selectable() && !m_noprimary && this == owner->primweap; }
 int subgun::dynspread() { return shots > 2 ? 70 : ( info.spread + ( shots > 0 ? ( shots == 1 ? 5 : 10 ) : 0 ) ); } // CHANGED: 2010nov19 was: min(info.spread + 10 * shots, 80)
 
 
@@ -1329,7 +1136,7 @@ int subgun::dynspread() { return shots > 2 ? 70 : ( info.spread + ( shots > 0 ? 
 
 sniperrifle::sniperrifle(playerent *owner) : gun(owner, GUN_SNIPER), scoped(false) {}
 
-void sniperrifle::attackfx(const vec &from, const vec &to, int millis)
+void sniperrifle::attackfx(const Vector3& from, const Vector3& to, int millis)
 {
     traceresult_s tr;
     TraceLine(from, to, owner, true, &tr);
@@ -1343,7 +1150,7 @@ void sniperrifle::attackfx(const vec &from, const vec &to, int millis)
 
 bool sniperrifle::reload(bool autoreloaded)
 {
-    bool r = weapon::reload(autoreloaded);
+    bool r = Weapon::reload(autoreloaded);
     if(owner==player1 && r) { scoped = false; player1->scoping = false; }
     return r;
 }
@@ -1362,11 +1169,11 @@ int sniperrifle::dynspread()
     return info.spread;
 }
 float sniperrifle::dynrecoil() { return scoped && lastmillis - scoped_since > SCOPESETTLETIME ? info.recoil / 3 : info.recoil; }
-bool sniperrifle::selectable() { return weapon::selectable() && !m_noprimary && this == owner->primweap; }
-void sniperrifle::onselecting() { weapon::onselecting(); scoped = false; player1->scoping = false; }
+bool sniperrifle::selectable() { return Weapon::selectable() && !m_noprimary && this == owner->primweap; }
+void sniperrifle::onselecting() { Weapon::onselecting(); scoped = false; player1->scoping = false; }
 void sniperrifle::ondeselecting() { scoped = false; player1->scoping = false; }
 void sniperrifle::onownerdies() { scoped = false; player1->scoping = false; }
-void sniperrifle::renderhudmodel() { if(!scoped) weapon::renderhudmodel(); }
+void sniperrifle::renderhudmodel() { if(!scoped) Weapon::renderhudmodel(); }
 
 void sniperrifle::renderaimhelp(bool teamwarning)
 {
@@ -1388,7 +1195,7 @@ void sniperrifle::setscope(bool enable)
 
 carbine::carbine(playerent *owner) : gun(owner, GUN_CARBINE) {}
 
-bool carbine::selectable() { return weapon::selectable() && !m_noprimary && this == owner->primweap; }
+bool carbine::selectable() { return Weapon::selectable() && !m_noprimary && this == owner->primweap; }
 
 
 // assaultrifle
@@ -1397,17 +1204,17 @@ assaultrifle::assaultrifle(playerent *owner) : gun(owner, GUN_ASSAULT) {}
 
 int assaultrifle::dynspread() { return shots > 2 ? 55 : ( info.spread + ( shots > 0 ? ( shots == 1 ? 5 : 15 ) : 0 ) ); }
 float assaultrifle::dynrecoil() { return info.recoil + (rnd(8)*-0.01f); }
-bool assaultrifle::selectable() { return weapon::selectable() && !m_noprimary && this == owner->primweap; }
+bool assaultrifle::selectable() { return Weapon::selectable() && !m_noprimary && this == owner->primweap; }
 
 // combat pistol
 
 cpistol::cpistol(playerent *owner) : gun(owner, GUN_CPISTOL), bursting(false) {}
-bool cpistol::selectable() { return false; /*return weapon::selectable() && !m_noprimary && this == owner->primweap;*/ }
-void cpistol::onselecting() { weapon::onselecting(); bursting = false; }
+bool cpistol::selectable() { return false; /*return Weapon::selectable() && !m_noprimary && this == owner->primweap;*/ }
+void cpistol::onselecting() { Weapon::onselecting(); bursting = false; }
 void cpistol::ondeselecting() { bursting = false; }
 bool cpistol::reload(bool autoreloaded)
 {
-    bool r = weapon::reload(autoreloaded);
+    bool r = Weapon::reload(autoreloaded);
     if(owner==player1 && r) { bursting = false; }
     return r;
 }
@@ -1415,7 +1222,7 @@ bool cpistol::reload(bool autoreloaded)
 bool burst = false;
 int burstshots = 0;
 
-bool cpistol::attack(vec &targ) // modded from gun::attack // FIXME
+bool cpistol::attack(Vector3& targ) // modded from gun::attack // FIXME
 {
     int attackmillis = lastmillis-owner->lastaction - gunwait;
     if(attackmillis<0) return false;
@@ -1448,8 +1255,8 @@ bool cpistol::attack(vec &targ) // modded from gun::attack // FIXME
 
     if(!burst) owner->attacking = false;
 
-    vec from = owner->o;
-    vec to = targ;
+    Vector3 from = owner->origin;
+    Vector3 to = targ;
     from.z -= weaponbeloweye;
 
     attackphysics(from, to);
@@ -1507,7 +1314,7 @@ COMMAND(setburst, "d");
 // pistol
 
 pistol::pistol(playerent *owner) : gun(owner, GUN_PISTOL) {}
-bool pistol::selectable() { return weapon::selectable() && !m_nopistol; }
+bool pistol::selectable() { return Weapon::selectable() && !m_nopistol; }
 
 
 // akimbo
@@ -1517,7 +1324,7 @@ akimbo::akimbo(playerent *owner) : gun(owner, GUN_AKIMBO), akimboside(0), akimbo
     akimbolastaction[0] = akimbolastaction[1] = 0;
 }
 
-void akimbo::attackfx(const vec &from, const vec &to, int millis)
+void akimbo::attackfx(const Vector3& from, const Vector3& to, int millis)
 {
     akimbolastaction[akimboside] = owner->lastaction;
     akimboside = (akimboside+1)%2;
@@ -1541,14 +1348,14 @@ void akimbo::onselecting()
     akimbolastaction[0] = akimbolastaction[1] = lastmillis;
 }
 
-bool akimbo::selectable() { return weapon::selectable() && !m_nopistol && owner->akimbo; }
-void akimbo::updatetimers(int millis) { weapon::updatetimers(millis); /*loopi(2) akimbolastaction[i] = millis;*/ }
+bool akimbo::selectable() { return Weapon::selectable() && !m_nopistol && owner->akimbo; }
+void akimbo::updatetimers(int millis) { Weapon::updatetimers(millis); /*loopi(2) akimbolastaction[i] = millis;*/ }
 void akimbo::reset() { akimbolastaction[0] = akimbolastaction[1] = akimbomillis = akimboside = 0; }
 
 void akimbo::renderhudmodel()
 {
-    weapon::renderhudmodel(akimbolastaction[0], 0);
-    weapon::renderhudmodel(akimbolastaction[1], 1);
+    Weapon::renderhudmodel(akimbolastaction[0], 0);
+    Weapon::renderhudmodel(akimbolastaction[1], 1);
 }
 
 bool akimbo::timerout() { return akimbomillis && akimbomillis <= lastmillis; }
@@ -1556,11 +1363,11 @@ bool akimbo::timerout() { return akimbomillis && akimbomillis <= lastmillis; }
 
 // knife
 
-knife::knife(playerent *owner) : weapon(owner, GUN_KNIFE) {}
+knife::knife(playerent *owner) : Weapon(owner, GUN_KNIFE) {}
 
 int knife::flashtime() const { return 0; }
 
-bool knife::attack(vec &targ)
+bool knife::attack(Vector3& targ)
 {
     int attackmillis = lastmillis-owner->lastaction - gunwait;
     if(attackmillis<0) return false;
@@ -1574,11 +1381,11 @@ bool knife::attack(vec &targ)
     owner->lastattackweapon = this;
     owner->attacking = false;
 
-    vec from = owner->o;
-    vec to = targ;
+    Vector3 from = owner->origin;
+    Vector3 to = targ;
     from.z -= weaponbeloweye;
 
-    vec unitv;
+    Vector3 unitv;
     float dist = to.dist(from, unitv);
     unitv.div(dist);
     unitv.mul(3); // punch range
@@ -1600,7 +1407,7 @@ bool knife::attack(vec &targ)
 int knife::modelanim() { return modelattacking() ? ANIM_GUN_SHOOT : ANIM_GUN_IDLE; }
 
 void knife::drawstats() {}
-void knife::attackfx(const vec &from, const vec &to, int millis) { attacksound(); }
+void knife::attackfx(const Vector3& from, const Vector3& to, int millis) { attacksound(); }
 void knife::renderstats() { }
 
 
@@ -1615,16 +1422,16 @@ void setscope(bool enable)
 COMMANDF(setscope, "i", (int *on) { setscope(*on != 0); });
 
 
-void shoot(playerent *p, vec &targ)
+void shoot(playerent *p, Vector3& targ)
 {
     if(p->state!=CS_ALIVE || p->weaponchanging) return;
-    weapon *weap = p->weaponsel;
+    Weapon* weap = p->weaponsel;
     if(weap)
     {
         weap->attack(targ);
         loopi(NUMGUNS)
         {
-            weapon *bweap = p->weapons[i];
+            Weapon* bweap = p->weapons[i];
             if(bweap != weap && bweap->busy()) bweap->attack(targ);
         }
     }
@@ -1637,7 +1444,7 @@ void checkakimbo()
         akimbo &a = *((akimbo *)player1->weapons[GUN_AKIMBO]);
         if(a.timerout() || player1->state == CS_DEAD)
         {
-            weapon &p = *player1->weapons[GUN_PISTOL];
+            Weapon& p = *player1->weapons[GUN_PISTOL];
             player1->akimbo = false;
             a.reset();
             // transfer ammo to pistol

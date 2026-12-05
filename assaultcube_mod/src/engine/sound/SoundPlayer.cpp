@@ -1,16 +1,311 @@
-// simple OpenAL call wrappers
-
-#include "cube.h"
-
-// #include "renderer/texture.h"
+/*
+* ==========
+* openal wrapper for playing sounds... needs a better desc and notes
+* ==========
+*/
+#include "pch.h"
+#include "SoundPlayer.h"
+#include "Sound.h"
+#include "SoundScheduler.h"
 
 #define DEBUGCOND (audiodebug==1)
 
 VAR(al_referencedistance, 0, 400, 1000000);
 VAR(al_rollofffactor, 0, 100, 1000000);
 
-// represents an OpenAL source, an audio emitter in the 3D world
+/*
+* ==========
+* sound loader
+* ==========
+*/
+// ogg compat
+static size_t oggcallbackread(void *ptr, size_t size, size_t nmemb, void *datasource)
+{
+    stream *s = (stream *)datasource;
+    return s ? s->read(ptr, int(size*nmemb))/size : 0;
+}
 
+static int oggcallbackseek(void *datasource, ogg_int64_t offset, int whence)
+{
+    stream *s = (stream *)datasource;
+    return s && s->seek(long(offset), whence) ? 0 : -1;
+}
+
+static int oggcallbackclose(void *datasource)
+{
+    stream *s = (stream *)datasource;
+    if(!s) return -1;
+    delete s;
+    return 0;
+}
+
+static long oggcallbacktell(void *datasource)
+{
+    stream *s = (stream *)datasource;
+    return s ? s->tell() : -1;
+}
+
+ov_callbacks oggcallbacks = { oggcallbackread, oggcallbackseek, oggcallbackclose, oggcallbacktell }; 
+
+// ogg audio streaming
+SoundLoader::SoundLoader() 
+    : valid(false), isopen(false), src(NULL)
+{ 
+    reset();
+
+    // grab a source and keep it during the whole lifetime
+    src = SourceScheduler::instance().newsource(SP_HIGHEST, camera1->origin);
+    if(src) {
+        if(src->valid) {
+            src->init(this);
+            src->sourcerelative(true);
+        }
+        else {
+            SourceScheduler::instance().releasesource(src);
+            src = NULL;
+        }
+    }
+    
+    if (!src) {
+        return;
+    }
+
+    alclearerr();
+    alGenBuffers(2, bufferids);
+    valid = !ALERR;
+}
+
+SoundLoader::~SoundLoader() 
+{ 
+    reset();
+
+    if(src) {
+        SourceScheduler::instance().releasesource(src);
+    }
+
+    if (alIsBuffer(bufferids[0]) || alIsBuffer(bufferids[1])) {
+        alclearerr();
+        alDeleteBuffers(2, bufferids);
+        ALERR;
+    }
+}
+
+void SoundLoader::reset()
+{
+    name[0] = '\0';
+
+    // stop playing
+    if(src) {
+        src->stop();
+        src->unqueueallbuffers();
+        src->buffer(0);
+    }
+    format = AL_NONE;
+
+    // reset file handler
+    if (isopen) {
+        isopen = !ov_clear(&oggfile);
+    }
+    info = NULL;
+    totalseconds = 0.0f;
+    
+    // default settings
+    startmillis = endmillis = startfademillis = endfademillis = 0;
+    gain = 1.0f; // reset gain but not volume setting
+    looping = false;
+}
+
+bool SoundLoader::open(const char *f)
+{
+    // ASSERT(valid);
+    if (!f) return false;
+    if (playing() || isopen) reset(); 
+
+    const char *exts[] = { "", ".wav", ".ogg" };
+    string filepath;
+
+    loopi(sizeof(exts)/sizeof(exts[0])) {
+        formatstring(filepath)("packages/audio/soundtracks/%s%s", f, exts[i]);
+        ::stream *file = openfile(path(filepath), "rb");
+        if (!file) {
+            continue;
+        }
+
+        isopen = !ov_open_callbacks(file, &oggfile, NULL, 0, oggcallbacks);
+        if (!isopen) {
+            delete file;
+            continue;
+        }
+
+        info = ov_info(&oggfile, -1);
+        format = info->channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
+        totalseconds = ov_time_total(&oggfile, -1);
+        copystring(name, f);
+
+        return true;
+    }
+    return false;
+}
+
+void SoundLoader::onsourcereassign(source *s)
+{
+    // should NEVER happen because streams do have the highest priority, see constructor
+    // ASSERT(0);
+    if(src && src==s) {
+        reset();
+        src = NULL;
+    }
+}
+
+bool SoundLoader::stream(ALuint bufid)
+{
+    // ASSERT(valid);
+
+    loopi(2)
+    {
+        char pcm[BUFSIZE];
+        ALsizei size = 0;
+        int bitstream;
+        while(size < BUFSIZE)
+        {
+            long bytes = ov_read(&oggfile, pcm + size, BUFSIZE - size, isbigendian(), 2, 1, &bitstream);
+            if(bytes > 0) size += bytes;
+            else if (bytes < 0) return false;
+            else break; // done
+        }
+        
+        if(size==0)
+        {
+            if(looping && !ov_pcm_seek(&oggfile, 0)) continue; // try again to replay
+            else return false;
+        }
+
+        alclearerr();
+        alBufferData(bufid, format, pcm, size, info->rate);
+        return !ALERR;
+    }
+    
+    return false;
+}
+
+bool SoundLoader::update()
+{
+    // ASSERT(valid);
+    if(!isopen || !playing()) return false;
+    
+    // update buffer queue
+    ALint processed;
+    bool active = true;
+    alGetSourcei(src->id, AL_BUFFERS_PROCESSED, &processed);
+    loopi(processed)
+    {
+        ALuint buffer;
+        alSourceUnqueueBuffers(src->id, 1, &buffer);
+        active = stream(buffer);
+        if(active) alSourceQueueBuffers(src->id, 1, &buffer);
+    }
+
+    if(active)
+    {
+        // fade in
+        if(startmillis > 0)
+        {
+            const float start = (lastmillis-startmillis)/(float)startfademillis;
+            if(start>=0.00f && start<=1.00001f)
+            {
+                setgain(start);
+                return true;
+            }
+        }
+
+        // fade out
+        if(endmillis > 0)
+        {
+            if(lastmillis<=endmillis) // set gain
+            {
+                const float end = (endmillis-lastmillis)/(float)endfademillis;
+                if(end>=-0.00001f && end<=1.00f)
+                {
+                    setgain(end);
+                    return true;
+                }
+            }
+            else  // stop
+            {
+                active = false;
+            }
+        }
+    }
+
+    if(!active) reset(); // reset stream if the end is reached
+    return active;
+}
+
+bool SoundLoader::playing() 
+{ 
+    // ASSERT(valid);
+    return src->playing();
+}
+
+void SoundLoader::updategain() 
+{ 
+    // ASSERT(valid);
+    src->gain(gain*volume);
+}
+
+void SoundLoader::setgain(float g)
+{ 
+    // ASSERT(valid);
+    gain = g;
+    updategain();
+}
+
+void SoundLoader::setvolume(float v)
+{
+    // ASSERT(valid);
+    volume = v;
+    updategain();
+}
+
+void SoundLoader::fadein(int startmillis, int fademillis)
+{
+    // ASSERT(valid);
+    setgain(0.01f);
+    this->startmillis = startmillis;
+    this->startfademillis = fademillis;
+}
+
+void SoundLoader::fadeout(int endmillis, int fademillis)
+{
+    // ASSERT(valid);
+    this->endmillis = (endmillis || totalseconds > 0.0f) ? endmillis : lastmillis+(int)totalseconds;
+    this->endfademillis = fademillis;
+}
+
+bool SoundLoader::playback(bool looping)
+{
+    // ASSERT(valid);
+    if(playing()) return true;
+    this->looping = looping;
+    if(!stream(bufferids[0]) || !stream(bufferids[1])) return false;
+    if(!startmillis && !endmillis && !startfademillis && !endfademillis) setgain(1.0f);
+   
+    updategain();
+    src->queuebuffers(2, bufferids);
+    src->play();
+
+    return true;
+}
+
+void SoundLoader::seek(double offset)
+{
+    // ASSERT(valid);
+    if(!totalseconds) return;
+    ov_time_seek_page(&oggfile, fmod(totalseconds-5.0f, totalseconds));
+}
+
+
+// represents an OpenAL source, an audio emitter in the 3D world
 source::source() 
     : id(0), owner(NULL), locked(false), valid(false), priority(SP_NORMAL)
 {
@@ -62,7 +357,6 @@ void source::reset()
     alSourcef(id, AL_REFERENCE_DISTANCE, al_referencedistance/100.0f);
     alSourcef(id, AL_ROLLOFF_FACTOR, al_rollofffactor/100.0f);
 }
-
 
 void source::init(sourceowner *o)
 {
@@ -147,7 +441,7 @@ bool source::pitch(float p)
     return !ALERR;
 }
 
-bool source::position(const vec &pos)
+bool source::position(const Vector3& pos)
 {
     return position(pos.x, pos.y, pos.z);
 }
@@ -166,13 +460,13 @@ bool source::velocity(float x, float y, float z)
     return !ALERR;
 }
 
-vec source::position()
+Vector3 source::position()
 {
     alclearerr();
     ALfloat v[3];
     alGetSourcefv(id, AL_POSITION, v);
-    if(ALERR) return vec(0,0,0);
-    else return vec(v[0], v[1], v[2]);
+    if(ALERR) return Vector3(0,0,0);
+    else return Vector3(v[0], v[1], v[2]);
 }
 
 bool source::sourcerelative(bool enable)
@@ -238,18 +532,18 @@ bool source::rewind()
 void source::printposition()
 {
     alclearerr();
-    vec v = position();
+    Vector3 v = position();
     ALint s;
     alGetSourcei(id, AL_SOURCE_TYPE, &s);
     conoutf("sound %d: pos(%f,%f,%f) t(%d) ", id, v.x, v.y, v.z, s);
     ALERR;
 }
 
-
 // represents an OpenAL sound buffer
-
-sbuffer::sbuffer() : id(0), name(NULL)
+sbuffer::sbuffer()
+    : id(0), name(NULL)
 {
+
 }
 
 sbuffer::~sbuffer()
@@ -371,8 +665,10 @@ void sbuffer::unload()
 }
 
 // buffer collection, find or load data
-
-bufferhashtable::~bufferhashtable() {}
+bufferhashtable::~bufferhashtable()
+{
+    
+}
 
 sbuffer *bufferhashtable::find(char *name)
 {
@@ -386,9 +682,7 @@ sbuffer *bufferhashtable::find(char *name)
     return b;
 }
 
-
 // OpenAL error handling
-
 void alclearerr()
 {
     alGetError();

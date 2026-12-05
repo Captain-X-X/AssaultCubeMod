@@ -188,4 +188,28 @@ public:
 typedef bvec3 bvec;
 typedef bvec3 bvec3_t;
 
+/*
+* ==========
+* maths helper functions
+* ==========
+*/
+static float GetDistance(Vector3 v1, Vector3 v2)
+{
+    if ((v1.x == 0) && (v2.x == 0) && (v1.y == 0) && (v2.y == 0) && (v1.z == 0) &&
+        (v2.z == 0))
+        return 0.0f;
+        
+    return v1.dist(v2);
+}
+
+// As GetDistance(), but doesn take height in account.
+static float Get2DDistance(Vector3 v1, Vector3 v2)
+{
+    if ((v1.x == 0) && (v2.x == 0) && (v1.y == 0) && (v2.y == 0))
+        return 0.0f;
+    
+    v1.z = v2.z = 0.0f;
+    return v1.dist(v2);
+}
+
 #endif

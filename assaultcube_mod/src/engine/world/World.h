@@ -1,3 +1,8 @@
+/*
+* ==========
+* this is a map thing. a renderer type would be scene maybe
+* ==========
+*/
 #ifndef WORLD_H
 #define WORLD_H
 #include "cube.h"
@@ -76,42 +81,23 @@ struct mapstats
             if(!e.attr2) e.attr2 = 255; /* needed for MAPVERSION<=2 */ \
             if(e.attr1>32) e.attr1 = 32; /* 12_03 and below */ \
         } \
-        if(headr.version<6  && strncmp(headr.head,"CUBE",4)==0)  /* only render lights, pl starts and map models on old maps // <6 was <MAPVERSION but we're now at #7 (flowtron) */ \
-        { \
-            switch(e.type) \
-            { \
+        if (headr.version < 6 && strncmp(headr.head, "CUBE", 4) == 0) { /* only render lights, pl starts and map models on old maps // <6 was <MAPVERSION but we're now at #7 (flowtron) */ \
+            switch(e.type) { \
                 case 1: /* old light */ \
-                    e.type=LIGHT; \
-                    break; \
+                    e.type=LIGHT; break; \
                 case 2: /* old player start */ \
-                    e.type=PLAYERSTART; \
-                    break; \
+                    e.type=PLAYERSTART; break; \
                 case 3: \
                 case 4: \
                 case 5: \
-                case 6: \
-                    e.type=I_AMMO; \
-                    break; \
-                case 7: /* old health */ \
-                    e.type=I_HEALTH; \
-                    break; \
-                case 8: /* old boost */ \
-                    e.type=I_HEALTH; \
-                    break; \
-                case 9: /* armour */ \
-                    e.type=I_HELMET; \
-                    break; \
-                case 10: /* armor */ \
-                    e.type=I_ARMOUR; \
-                    break; \
-                case 11: /* quad */ \
-                    e.type=I_AKIMBO; \
-                    break; \
-                case 14: /* old map model */ \
-                    e.type=MAPMODEL; \
-                    break; \
-                default: \
-                    e.type=NOTUSED; \
+                case 6: e.type=I_AMMO; break; \
+                case 7: /* old health */ e.type=I_HEALTH; break; \
+                case 8: /* old boost */ e.type=I_HEALTH; break; \
+                case 9: /* armour */ e.type=I_HELMET; break; \
+                case 10: /* armor */ e.type=I_ARMOUR; break; \
+                case 11: /* quad */ e.type=I_AKIMBO; break; \
+                case 14: /* old map model */ e.type=MAPMODEL; break; \
+                default: e.type=NOTUSED; \
             } \
         } \
         if(headr.version>=6 && headr.version<8) { \
@@ -134,10 +120,16 @@ struct mapstats
 #define MAXHHITS 50000                  // was 6000, which denied my fav. maps - jamz, 2012-06-12; 15000 denies sane map too - lucas
 #define MINFF 2500
 
-struct block { int x, y, xs, ys, h; };
+struct block 
+{
+    int x, y, xs, ys, h;
+};
 
 // vertex array format
-struct vertex { float u, v, x, y, z; uchar r, g, b, a; };
+struct vertex {
+    float u, v, x, y, z;
+    uchar r, g, b, a;
+};
 
 void setupworld(int factor);
 bool worldbordercheck(int x1, int x2, int y1, int y2, int z1, int z2);
@@ -148,6 +140,15 @@ int closestent();
 int findtype(char *what);
 int findentity(int type, int index = 0);
 int findentity(int type, int index, uchar attr2);
-entity *newentity(int index, int x, int y, int z, char *what, int v1, int v2, int v3, int v4);
+entity* newentity(int index, int x, int y, int z, char *what, int v1, int v2, int v3, int v4);
+
+extern sqr *world, *wmip[]; // map data, the mips are sequential 2D arrays in memory
+extern header hdr;          // current map header
+extern hashtable<char*, enet_uint32> mapinfo;
+extern int mapdims[8]; // min/max X/Y and delta X/Y and min/max Z
+extern char *maplayout, *testlayout;
+extern int maplayout_factor, testlayout_factor, Mvolume, Marea, Mopen, SHhits;
+extern float Mheight;
+extern int checkarea(int, char *);
 
 #endif

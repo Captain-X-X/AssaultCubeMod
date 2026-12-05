@@ -2,11 +2,12 @@
 #ifndef SOUND_H
 #define SOUND_H
 #include "pch.h"
+#include "SoundPlayer.h"
 
-
+// To avoid a lot of work, possible bugs and allow backward compatibility for players own custom
+// cfg files, it's best not to change the listed sound order, instead, just add to it.
 enum
-{    // To avoid a lot of work, possible bugs and allow backward compatibility for players own custom
-    // cfg files, it's best not to change the listed sound order, instead, just add to it.
+{    
     S_JUMP = 0,
     S_SOFTLAND, S_HARDLAND,
     S_BULLETAIR1, S_BULLETAIR2, S_BULLETHIT, S_BULLETWATERHIT,
@@ -79,7 +80,6 @@ enum
 };
 
 // hardcoded music
-
 enum
 {
     M_FLAGGRAB = 0,
@@ -88,7 +88,6 @@ enum
 };
 
 // sound priorities
-
 enum
 {
     SP_LOW = 0,
@@ -99,146 +98,13 @@ enum
 
 #ifndef STANDALONE
 
-// owner of an OpenAL source, used as callback interface
-
-class sourceowner
-{
-public:
-    virtual ~sourceowner() {}
-    virtual void onsourcereassign(class source *s) = 0;
-};
-
-// represents an OpenAL source, an audio emitter in the 3D world
-
-class source
-{
-public:
-    ALuint id;
-
-    sourceowner *owner;
-    bool locked, valid;
-    int priority;
-
-    source();
-    ~source();
-
-    void lock();
-    void unlock();
-    void reset();
-    void init(sourceowner *o);
-    void onreassign();
-
-    bool generate();
-    bool delete_();
-    bool buffer(ALuint buf_id);
-    bool looping(bool enable);
-    bool queuebuffers(ALsizei n, const ALuint *buffer_ids);
-    bool unqueueallbuffers();
-    bool gain(float g);
-    bool pitch(float p);
-    bool position(const vec &pos);
-    bool position(float x, float y, float z);
-    bool velocity(float x, float y, float z);
-    vec position();
-    bool sourcerelative(bool enable);
-    int state();
-    bool secoffset(float secs);
-    float secoffset();
-    bool playing();
-    bool play();
-    bool stop();
-    bool rewind();
-
-    void printposition();
-};
-
-
-// represents an OpenAL sound buffer
-
-class sbuffer
-{
-public:
-    ALuint id;
-    const char *name;
-
-    sbuffer();
-    ~sbuffer();
-
-    bool load(bool trydl = false);
-    void unload();
-};
-
 // buffer storage
-
 class bufferhashtable : public hashtable<char *, sbuffer>
 {
 public:
     virtual ~bufferhashtable();
     virtual sbuffer *find(char *name);
 };
-
-// manages available sources, abstracts audio channels
-// is a singleton
-
-class sourcescheduler
-{
-    int numsoundchannels;
-    static sourcescheduler *inst;
-    vector<source *> sources;
-
-public:
-    sourcescheduler();
-    static sourcescheduler &instance(); // singleton access
-
-    void init(int numsoundchannels);
-    void reset();
-    source *newsource(int priority, const vec &o);
-    void releasesource(source *src);
-};
-
-// audio streaming
-
-class oggstream : sourceowner
-{
-public:
-    string name;
-    bool valid;
-
-    // file stream
-    OggVorbis_File oggfile;
-    bool isopen;
-    vorbis_info *info;
-    double totalseconds;
-    static const int BUFSIZE = 1024 * 512; // 512kb buffer
-
-    // OpenAL resources
-    ALuint bufferids[2];
-    source *src;
-    ALenum format;
-
-    // settings
-    float volume, gain;
-    int startmillis, endmillis, startfademillis, endfademillis;
-    bool looping;
-
-    oggstream();
-    ~oggstream();
-
-    void reset();
-    bool open(const char *f);
-    void onsourcereassign(source *s);
-    bool stream(ALuint bufid);
-    bool update();
-    bool playing();
-    void updategain();
-    void setgain(float g);
-    void setvolume(float v);
-    void fadein(int startmillis, int fademillis);
-    void fadeout(int endmillis, int fademillis);
-    bool playback(bool looping = false);
-    void seek(double offset);
-};
-
 
 struct soundconfig
 {
@@ -262,7 +128,6 @@ struct soundconfig
     void ondetach();
 };
 
-
 class worldobjreference
 {
 public:
@@ -273,7 +138,7 @@ public:
     worldobjreference(int t) : type(t) {}
     virtual ~worldobjreference() {}
     virtual worldobjreference *clone() const = 0;
-    virtual const vec &currentposition() const = 0;
+    virtual const Vector3& currentposition() const = 0;
     virtual bool nodistance() = 0;
     virtual bool operator==(const worldobjreference &other) = 0;
     virtual bool operator!=(const worldobjreference &other) { return !(*this==other); }
@@ -281,18 +146,16 @@ public:
     virtual void detach() {}
 };
 
-
 class camerareference : public worldobjreference
 {
 public:
     camerareference();
 
     worldobjreference *clone() const;
-    const vec &currentposition() const;
+    const Vector3& currentposition() const;
     bool nodistance();
     bool operator==(const worldobjreference &other);
 };
-
 
 class physentreference : public worldobjreference
 {
@@ -301,11 +164,10 @@ public:
 
     physentreference(physent *ref);
     worldobjreference *clone() const;
-    const vec &currentposition() const;
+    const Vector3& currentposition() const;
     bool nodistance();
     bool operator==(const worldobjreference &other);
 };
-
 
 struct entityreference : public worldobjreference
 {
@@ -314,24 +176,22 @@ public:
 
     entityreference(entity *ref);
     worldobjreference *clone() const;
-    const vec &currentposition() const;
+    const Vector3& currentposition() const;
     bool nodistance();
     bool operator==(const worldobjreference &other);
 };
-
 
 struct staticreference : public worldobjreference
 {
 public:
-    vec pos;
+    Vector3 pos;
 
-    staticreference(const vec &ref);
+    staticreference(const Vector3& ref);
     worldobjreference *clone() const;
-    const vec &currentposition() const;
+    const Vector3& currentposition() const;
     bool nodistance();
     bool operator==(const worldobjreference &other);
 };
-
 
 class location : sourceowner
 {
@@ -358,7 +218,6 @@ public:
     void drop();
 };
 
-
 struct locvector : vector<location *>
 {
     virtual ~locvector() {}
@@ -371,11 +230,10 @@ struct locvector : vector<location *>
     void deleteworldobjsounds();
 };
 
-
 // audio interface to the engine
-
-class audiomanager
+class SoundManager
 {
+private:
     bool nosound;
     float currentpitch;
     vector<char *> musics;
@@ -383,13 +241,14 @@ class audiomanager
     ALCcontext *context;
 
     bufferhashtable bufferpool;
-    oggstream *gamemusic;
+    SoundLoader *gamemusic;
 
 public:
 
     locvector locations;
 
-    audiomanager();
+    SoundManager();
+    ~SoundManager();
 
     // init & setup
     void initsound();
@@ -424,8 +283,8 @@ public:
     void playsound(int n, int priority = SP_NORMAL);
     void playsound(int n, class physent *p, int priority = SP_NORMAL);
     void playsound(int n, struct entity *e, int priority = SP_NORMAL);
-    void playsound(int n, const vec *v, int priority = SP_NORMAL);
-    void playsoundname(char *s, const vec *loc, int vol);
+    void playsound(int n, const Vector3* v, int priority = SP_NORMAL);
+    void playsoundname(char *s, const Vector3* loc, int vol);
     void playsoundc(int n, physent *p = NULL, int priority = SP_NORMAL);
     void sound(int n);
     int findsound(char *name, int vol, vector<soundconfig> &sounds);
@@ -440,49 +299,13 @@ public:
     void writesoundconfig(stream *f);
 };
 
-void alclearerr();
-bool alerr(bool msg = true, int line = 0);
-#define ALERR alerr(true, __LINE__)
-
 extern vector<soundconfig> gamesounds, mapsounds;
 extern ov_callbacks oggcallbacks;
 extern int soundvol;
 extern int audiodebug;
 
-extern audiomanager audiomgr;
+extern SoundManager audiomgr;
 
 #endif //#ifndef STANDALONE
-
-// enum class SoundPlayerType_t : char {
-//     SND_OGG,
-//     SND_MP3,
-//     SND_WAV,
-// };
-// class iSoundPlayBuffer
-// {
-// protected:
-//     SoundPlayerType_t m_type;
-
-// protected:
-//     virtual ~iSoundPlayBuffer() { }
-//     bool registerSoundPlayer();
-//     virtual void play(unsigned int soundId) = 0;
-// };
-
-// /*
-// * ==========
-// * 
-// * ==========
-// */
-// class SoundManager
-// {
-// private:
-
-// public:
-//     SoundManager();
-//     ~SoundManager();
-
-// };
-// extern SoundManager g_SoundMgr;
 
 #endif

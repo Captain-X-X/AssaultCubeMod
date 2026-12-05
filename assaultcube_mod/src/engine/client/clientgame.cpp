@@ -1,8 +1,8 @@
 // clientgame.cpp: core game related stuff
 
-#include "cube.h"
+#include "pch.h"
 #include "clientgame.h"
-#include "client.h"
+#include "Client.h"
 #include "bot/bot.h"
 #include "entities.h"
 #include "renderer/render_particles.h"
@@ -12,10 +12,16 @@
 #include "renderer/world_light.h"
 #include "physics.h"
 
+// sound
+#include "sound/Sound.h"
+
+// server
+#include "server/Net_PacketQueue.h"
+
 #include "vote.h"
 #include "menus.h"
 #include "scoreboard.h"
-#include "editing.h"
+#include "world/WorldEditing.h"
 
 int nextmode = 0;   // nextmode becomes gamemode after next map load
 VAR(gamemode, 1, 0, 0);
@@ -298,9 +304,9 @@ void playerinfo(int *cn, const char *attr)
         ATTR_INT(armour, p->armour);
         ATTR_INT(attacking, p->attacking);
         ATTR_INT(scoping, p->scoping);
-        ATTR_FLOAT(x, p->o.x);
-        ATTR_FLOAT(y, p->o.y);
-        ATTR_FLOAT(z, p->o.z);
+        ATTR_FLOAT(x, p->origin.x);
+        ATTR_FLOAT(y, p->origin.y);
+        ATTR_FLOAT(z, p->origin.z);
     }
     ATTR_STR(name, p->name);
     ATTR_INT(team, p->team);
@@ -435,7 +441,7 @@ playerent *newplayerent()                 // create a new blank player
     playerent *d = new playerent;
     d->lastupdate = totalmillis;
     setskin(d, rnd(6));
-    weapon::equipplayer(d); // flowtron : avoid overwriting d->spawnstate(gamemode) stuff from the following line (this used to be called afterwards)
+    Weapon::equipplayer(d); // flowtron : avoid overwriting d->spawnstate(gamemode) stuff from the following line (this used to be called afterwards)
     spawnstate(d);
     return d;
 }
@@ -445,7 +451,7 @@ botent *newbotent()                 // create a new blank player
     botent *d = new botent;
     d->lastupdate = totalmillis;
     setskin(d, rnd(6));
-    weapon::equipplayer(d);
+    Weapon::equipplayer(d);
     spawnstate(d); // move like above
     int nextcn = 0;
     bool lukin = true;
@@ -506,20 +512,20 @@ VARP(smoothdist, 0, 8, 16);
 
 void predictplayer(playerent *d, bool move)
 {
-    d->o = d->newpos;
-    d->o.z += d->eyeheight;
+    d->origin = d->newpos;
+    d->origin.z += d->eyeheight;
     d->yaw = d->newyaw;
     d->pitch = d->newpitch;
     if(move)
     {
         moveplayer(d, 1, false);
-        d->newpos = d->o;
+        d->newpos = d->origin;
         d->newpos.z -= d->eyeheight;
     }
     float k = 1.0f - float(lastmillis - d->smoothmillis)/smoothmove;
     if(k>0)
     {
-        d->o.add(vec(d->deltapos).mul(k));
+        d->origin.add(vec(d->deltapos).mul(k));
         d->yaw += d->deltayaw*k;
         if(d->yaw<0) d->yaw += 360;
         else if(d->yaw>=360) d->yaw -= 360;
@@ -667,7 +673,7 @@ float nearestenemy(vec place, int team)
     {
         playerent *other = players[i];
         if(!other || isteam(team, other->team)) continue;
-        float dist = place.dist(other->o);
+        float dist = place.dist(other->origin);
         if(dist < nearestenemydist || nearestenemydist == -1) nearestenemydist = dist;
     }
     if(nearestenemydist >= SECURESPAWNDIST || nearestenemydist < 0) return -1;
@@ -709,17 +715,17 @@ void findplayerstart(playerent *d, bool mapcenter, int arenaspawn)
 
     if(e)
     {
-        d->o.x = e->x;
-        d->o.y = e->y;
-        d->o.z = e->z;
+        d->origin.x = e->x;
+        d->origin.y = e->y;
+        d->origin.z = e->z;
         d->yaw = e->attr1;
         d->pitch = 0;
         d->roll = 0;
     }
     else
     {
-        d->o.x = d->o.y = (float)ssize/2;
-        d->o.z = 4;
+        d->origin.x = d->origin.y = (float)ssize/2;
+        d->origin.z = 4;
     }
     entinmap(d);
     if(identexists("onSpawn")/* && (m_teammode && d->team == player1->team)*/)
@@ -890,7 +896,7 @@ void dodamage(int damage, playerent *pl, playerent *actor, int gun, bool gib, bo
 
     if(pl==player1)
     {
-        updatedmgindicator(actor->o);
+        updatedmgindicator(actor->origin);
         damageblend(damage);
         pl->damageroll(damage);
     }
@@ -1096,7 +1102,7 @@ void resetmap(bool mrproper)
     resetzones();
     clearminimap();
     cleardynlights();
-    pruneundos();
+    pruneundos(0);
     changedents.setsize(0);
     particlereset();
     if(mrproper)
@@ -1392,7 +1398,7 @@ void callvote(int type, const char *arg1, const char *arg2, const char *arg3)
     if(v)
     {
         calledvote = v;
-        packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+        NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
         putint(p, SV_CALLVOTE);
         putint(p, v->type);
         switch(v->type)
@@ -1482,7 +1488,7 @@ int vote(int v)
 {
     if(!curvote || v < 0 || v >= VOTE_NUM) return 0;
     if(curvote->localplayervoted) { conoutf(_("%c3you voted already"), CC); return 0; }
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_VOTE);
     putint(p, v);
     sendpackettoserv(1, p.finalize());
@@ -1576,7 +1582,7 @@ COMMAND(setnext, "ss");
 void gonext(int *arg1)
 {
     if(calledvote || !multiplayer(false)) return;
-    packetbuf p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
+    NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
     putint(p, SV_CALLVOTE);
     putint(p, SA_MAP);
     sendstring("+1", p);
@@ -1735,7 +1741,7 @@ void spectatemode(int mode)
                 playerent *f = getclient(player1->followplayercn);
                 if(f)
                 {
-                    player1->o = f->o;
+                    player1->origin = f->origin;
                     player1->yaw = f->yaw;
                     player1->pitch = 0.0f;
                     player1->resetinterp();

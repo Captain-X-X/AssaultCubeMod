@@ -1,7 +1,7 @@
 #include "cube.h"
 
 #include "client/clientgame.h"
-#include "editing.h"
+#include "world/WorldEditing.h"
 #include "world_light.h"
 
 int wx1, wy1, wx2, wy2;

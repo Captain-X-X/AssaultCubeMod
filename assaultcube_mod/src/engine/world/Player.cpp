@@ -1,157 +1,31 @@
 #include "pch.h"
-#include "entity.h"
-#include "tools/cube_types.h"
-#include "server/protocol.h"
+#include "Player.h"
+#include "sound/Sound.h"
 
 /*
 * ==========
-*
-* ==========
-*/
-
-/*
-* ==========
-* persistent_entity
-* ==========
-*/
-persistent_entity::persistent_entity(short x, short y, short z, uchar type, short attr1, uchar attr2, uchar attr3, uchar attr4) 
-    : x(x), y(y), z(z), attr1(attr1), type(type), attr2(attr2), attr3(attr3), attr4(attr4) 
-{
-
-}
-
-persistent_entity::persistent_entity() 
-{
-
-}
-
-/*
-* ==========
-* main entity : persistent_entity
-* ==========
-*/
-entity::entity(short x, short y, short z, uchar type, short attr1, uchar attr2, uchar attr3, uchar attr4) 
-    : persistent_entity(x, y, z, type, attr1, attr2, attr3, attr4), spawned(false) 
-{
-
-}
-
-entity::entity() 
-{
-
-}
-
-bool entity::fitsmode(int gamemode) 
-{ 
-    return !m_noitems && isitem(type) && !(m_noitemsnade && type != I_GRENADE) && !(m_pistol && type == I_AMMO); 
-}
-
-void entity::transformtype(int gamemode)
-{
-    if (m_noitemsnade && type == I_CLIPS)
-        type = I_GRENADE;
-    else if (m_pistol && (type == I_AMMO || type == I_GRENADE))
-        type = I_CLIPS;
-}
-
-/*
-* ==========
-* main physent : public worldobject -
-*  this is what most world/scene player type ents are based on
-* ==========
-*/
-physent::physent() 
-    : o(0, 0, 0), deltapos(0, 0, 0), newpos(0, 0, 0), yaw(270), pitch(0), roll(0), pitchvel(0), crouching(false), crouchedinair(false), 
-        trycrouch(false), cancollide(true), stuck(false), scoping(false), shoot(false), lastjump(0), lastjumpheight(0), lastsplash(0), state(CS_ALIVE), last_pos(0)
-{
-    reset();
-}
-physent::~physent()
-{
-
-}
-
-void physent::resetinterp()
-{
-    newpos = o;
-    newpos.z -= eyeheight;
-    deltapos = vec3_t(0, 0, 0);
-}
-
-void physent::reset()
-{
-    vel.x = vel.y = vel.z = eyeheightvel = vel_t.x = vel_t.y = vel_t.z = 0.0f;
-    move = strafe = 0;
-    timeinair = lastjump = lastsplash = 0;
-    onfloor = onladder = inwater = jumpnext = crouching = crouchedinair = trycrouch = stuck = false;
-    last_pos = 0;
-}
-
-/*
-* ==========
-* main dynent : public physent -
-*  animated entity 
-* ==========
-*/
-dynent::dynent()
-{
-    reset();
-    resetanim();
-}
-
-dynent::~dynent() 
-{
-
-}
-
-void dynent::stopmoving()
-    {
-        k_left = k_right = k_up = k_down = jumpnext = false;
-        move = strafe = 0;
-    }
-
-void dynent::resetanim()
-{
-    loopi(2)
-    {
-        prev[i].reset();
-        current[i].reset();
-        lastanimswitchtime[i] = -1;
-        lastmodel[i] = NULL;
-    }
-    lastrendered = 0;
-}
-
-void dynent::reset()
-{
-    physent::reset();
-    stopmoving();
-}
-
-/*
-* ==========
-* poshist -
+* PlayerPositionHistory -
 *  keep info about an ents position for server AC and animation interp along with physics 
 * ==========
 */
-poshist::poshist() 
+PlayerPositionHistory::PlayerPositionHistory() 
     : nextupdate(0) 
 {
     reset(); 
 }
 
-const int poshist::size() const 
+const int PlayerPositionHistory::size() const 
 { 
     return numpos; 
 }
 
-void poshist::reset()
+void PlayerPositionHistory::reset()
 {
     curpos = 0;
     numpos = 0;
 }
 
-void poshist::addpos(const vec3_t &o)
+void PlayerPositionHistory::addpos(const vec3_t &o)
 {
     pos[curpos] = o;
     curpos++;
@@ -161,7 +35,7 @@ void poshist::addpos(const vec3_t &o)
         numpos++;
 }
 
-const vec3_t& poshist::getpos(int i) const
+const vec3_t& PlayerPositionHistory::getpos(int i) const
 {
     i = curpos - 1 - i;
     if (i < 0)
@@ -169,7 +43,7 @@ const vec3_t& poshist::getpos(int i) const
     return pos[i];
 }
 
-void poshist::update(const vec3_t &o, int lastmillis)
+void PlayerPositionHistory::update(const vec3_t &o, int lastmillis)
 {
     if (lastmillis < nextupdate)
         return;
@@ -180,27 +54,27 @@ void poshist::update(const vec3_t &o, int lastmillis)
 
 /*
 * ==========
-* playerstate -
+* PlayerState -
 *  keep info about player type entities 
 * ==========
 */
-playerstate::playerstate() 
+PlayerState::PlayerState() 
     : armour(0), primary(GUN_ASSAULT), nextprimary(GUN_ASSAULT), akimbo(false) 
 {
 
 }
 
-playerstate::~playerstate() 
+PlayerState::~PlayerState() 
 {
 
 }
 
-void playerstate::resetstats() 
+void PlayerState::resetstats() 
 { 
     loopi(NUMGUNS) pstatshots[i] = pstatdamage[i] = 0; 
 }
 
-itemstat& playerstate::itemstats(int type)
+itemstat& PlayerState::itemstats(int type)
 {
     switch (type)
     {
@@ -221,7 +95,7 @@ itemstat& playerstate::itemstats(int type)
     }
 }
 
-bool playerstate::canpickup(int type)
+bool PlayerState::canpickup(int type)
 {
     switch (type)
     {
@@ -243,14 +117,14 @@ bool playerstate::canpickup(int type)
     }
 }
 
-void playerstate::additem(itemstat &is, int &v)
+void PlayerState::additem(itemstat &is, int &v)
 {
     v += is.add;
     if (v > is.max)
         v = is.max;
 }
 
-void playerstate::pickup(int type)
+void PlayerState::pickup(int type)
 {
     switch (type)
     {
@@ -279,7 +153,7 @@ void playerstate::pickup(int type)
     }
 }
 
-void playerstate::respawn()
+void PlayerState::respawn()
 {
     health = 100;
     armour = 0;
@@ -289,7 +163,7 @@ void playerstate::respawn()
     ammo[GUN_KNIFE] = mag[GUN_KNIFE] = 1;
 }
 
-void playerstate::spawnstate(int gamemode)
+void PlayerState::spawnstate(int gamemode)
 {
     if (m_pistol)
         primary = GUN_PISTOL;
@@ -325,7 +199,7 @@ void playerstate::spawnstate(int gamemode)
 }
 
 // just subtract damage here, can set death, etc. later in code calling this
-int playerstate::dodamage(int damage, int gun)
+int PlayerState::dodamage(int damage, int gun)
 {
     guninfo gi = guns[gun];
     if (damage == INT_MAX)
@@ -451,7 +325,7 @@ void playerent::resetspec()
 void playerent::respawn()
 {
     dynent::reset();
-    playerstate::respawn();
+    PlayerState::respawn();
     history.reset();
     if (weaponsel)
         weaponsel->reset();
@@ -468,7 +342,7 @@ void playerent::respawn()
 
 void playerent::spawnstate(int gamemode)
 {
-    playerstate::spawnstate(gamemode);
+    PlayerState::spawnstate(gamemode);
     prevweaponsel = weaponsel = weapons[gunselect];
     primweap = weapons[primary];
     nextprimweap = weapons[nextprimary];
@@ -499,7 +373,7 @@ bool playerent::isspectating()
     return state == CS_SPECTATE || (state == CS_DEAD && spectatemode > SM_NONE); 
 }
 
-void playerent::weaponswitch(weapon *w)
+void playerent::weaponswitch(Weapon* w)
 {
     if (!w)
         return;
@@ -520,30 +394,4 @@ void playerent::setskin(int t, int s)
     const int maxskin[2] = {4, 6};
     t = team_base(t < 0 ? team : t);
     nextskin[t] = abs(s) % maxskin[t];
-}
-
-/*
-* ==========
-* bounceent : public physent -
-*  used by grenades mainly  
-* ==========
-*/
-bounceent::bounceent() 
-    : bouncetype(BT_NONE), rotspeed(1.0f), plclipped(false), owner(NULL)
-{
-    type = ENT_BOUNCE;
-    maxspeed = 40;
-    radius = 0.2f;
-    eyeheight = maxeyeheight = 0.3f;
-    aboveeye = 0.0f;
-}
-
-bounceent::~bounceent() 
-{
-
-}
-
-bool bounceent::isalive(int lastmillis) 
-{ 
-    return lastmillis - millis < timetolive; 
 }

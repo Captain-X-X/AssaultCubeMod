@@ -5,21 +5,41 @@
 
 #include "cube.h"
 #include "physics.h"
-#include "world.h"
 #include "renderer/render3D/ModelRender.h"
 #include "renderer/render_hud.h"
 #include "renderer/render_text.h"
 
 #include "client/clientgame.h"
-#include "editing.h"
 
-float raycube(const vec &o, const vec &ray, vec &surface)
+#include "world/World.h"
+#include "world/WorldIO.h"
+#include "world/WorldEditing.h"
+
+#include "bot/bot.h"
+
+// sound
+#include "sound/Sound.h"
+
+/*
+* ==========
+* 
+* ==========
+*/
+sgray sgr[SGRAYS*3];
+sgray pat[SGRAYS*3]; // DEBUG 2011may27
+
+/*
+* ==========
+* 
+* ==========
+*/
+float raycube(const Vector3& o, const Vector3& ray, Vector3& surface)
 {
-    surface = vec(0, 0, 0);
+    surface = Vector3(0, 0, 0);
 
     if(ray.iszero()) return -1;
 
-    vec v = o;
+    Vector3 v = o;
     float dist = 0, dx = 0, dy = 0, dz = 0;
 
     int nr;
@@ -41,10 +61,10 @@ float raycube(const vec &o, const vec &ray, vec &surface)
                 sqr *n = S(x+(int)surface.x, y+(int)surface.y);
                 if(SOLID(n) || (v.z < floor && v.z < n->floor) || (v.z > ceil && v.z > n->ceil))
                 {
-                    surface = dx<dy ? vec(0, ray.y>0 ? -1 : 1, 0) : vec(ray.x>0 ? -1 : 1, 0, 0);
+                    surface = dx<dy ? Vector3(0, ray.y>0 ? -1 : 1, 0) : Vector3(ray.x>0 ? -1 : 1, 0, 0);
                     n = S(x+(int)surface.x, y+(int)surface.y);
                     if(SOLID(n) || (v.z < floor && v.z < n->floor) || (v.z > ceil && v.z > n->ceil))
-                        surface = vec(0, 0, ray.z>0 ? -1 : 1);
+                        surface = Vector3(0, 0, ray.z>0 ? -1 : 1);
                 }
             }
             dist = max(dist-0.1f, 0.0f);
@@ -61,39 +81,340 @@ float raycube(const vec &o, const vec &ray, vec &surface)
             break;
         }
         float disttonext = 0.1f + min(dx, dy);
-        v.add(vec(ray).mul(disttonext));
+        v.add(Vector3(ray).mul(disttonext));
         dist += disttonext;
     }
     if (nr == 512) return -1;
     return dist;
 }
 
-bool raycubelos(const vec &from, const vec &to, float margin)
+bool raycubelos(const Vector3& from, const Vector3& to, float margin)
 {
-    vec dir(to);
+    Vector3 dir(to);
     dir.sub(from);
     float limit = dir.magnitude();
     dir.mul(1.0f/limit);
-    vec surface;
+    Vector3 surface;
     float dist = raycube(from, dir, surface);
     return dist > max(limit - margin, 0.0f);
 }
 
+bool intersectbox(const Vector3& o, const Vector3& rad, const Vector3& from, const Vector3& to, Vector3* end) // if lineseg hits entity bounding box
+{
+    const Vector3* p;
+    Vector3 v = to, w = o;
+    v.sub(from);
+    w.sub(from);
+    float c1 = w.dot(v);
+
+    if(c1<=0) p = &from;
+    else
+    {
+        float c2 = v.squaredlen();
+        if(c2<=c1) p = &to;
+        else
+        {
+            float f = c1/c2;
+            v.mul(f).add(from);
+            p = &v;
+        }
+    }
+
+    if(p->x <= o.x+rad.x
+       && p->x >= o.x-rad.x
+       && p->y <= o.y+rad.y
+       && p->y >= o.y-rad.y
+       && p->z <= o.z+rad.z
+       && p->z >= o.z-rad.z)
+    {
+        if(end) *end = *p;
+        return true;
+    }
+    return false;
+}
+
+bool intersectsphere(const Vector3& from, const Vector3& to, Vector3 center, float radius, float &dist)
+{
+    Vector3 ray(to);
+    ray.sub(from);
+    center.sub(from);
+    float v = center.dot(ray),
+          inside = radius*radius - center.squaredlen();
+    if(inside < 0 && v < 0) return false;
+    float raysq = ray.squaredlen(), d = inside*raysq + v*v;
+    if(d < 0) return false;
+    dist = (v - sqrtf(d)) / raysq;
+    return dist >= 0 && dist <= 1;
+}
+
+bool intersectcylinder(const Vector3& from, const Vector3& to, const Vector3& start, const Vector3& end, float radius, float &dist)
+{
+    Vector3 d(end), m(from), n(to);
+    d.sub(start);
+    m.sub(start);
+    n.sub(from);
+    float md = m.dot(d),
+          nd = n.dot(d),
+          dd = d.squaredlen();
+    if(md < 0 && md + nd < 0) return false;
+    if(md > dd && md + nd > dd) return false;
+    float nn = n.squaredlen(),
+          mn = m.dot(n),
+          a = dd*nn - nd*nd,
+          k = m.squaredlen() - radius*radius,
+          c = dd*k - md*md;
+    if(fabs(a) < 0.005f)
+    {
+        if(c > 0) return false;
+        if(md < 0) dist = -mn / nn;
+        else if(md > dd) dist = (nd - mn) / nn;
+        else dist = 0;
+        return true;
+    }
+    else if(c > 0)
+    {
+        float b = dd*mn - nd*md,
+              discrim = b*b - a*c;
+        if(discrim < 0) return false;
+        dist = (-b - sqrtf(discrim)) / a;
+    }
+    else dist = 0;
+    float offset = md + dist*nd;
+    if(offset < 0)
+    {
+        if(nd <= 0) return false;
+        dist = -md / nd;
+        if(k + dist*(2*mn + dist*nn) > 0) return false;
+    }
+    else if(offset > dd)
+    {
+        if(nd >= 0) return false;
+        dist = (dd - md) / nd;
+        if(k + dd - 2*md + dist*(2*(mn-nd) + dist*nn) > 0) return false;
+    }
+    return dist >= 0 && dist <= 1;
+}
+
+void createrays(Vector3& from, Vector3& to) // create random spread of rays for the shotgun
+{
+    // 2011jan17:ft: once this basic approach has been agreed upon this function should be optimized
+    // 2011may27:ft: indeed
+    Vector3 dir = Vector3(from).sub(to);
+    float f = dir.magnitude() / 10.0f;
+    dir.normalize();
+    Vector3 spoke;
+    spoke.orthogonal(dir);
+    spoke.normalize();
+    spoke.mul(f);
+    loopk(3)
+    {
+        float rnddir = rndscale(2*M_PI);
+        loopi(SGRAYS)
+        {
+            int j = k * SGRAYS;
+            sgr[j+i].ds = k; //2011jun18 - damage-independent-section-indicator .. not: k==0 ? SGSEGDMG_O : (k==1? SGSEGDMG_M: SGSEGDMG_C);
+            Vector3 p(spoke);
+            float base = 0.0f;
+            int wrange = 50;
+            switch(sgr[j+i].ds)
+            {
+                case 0:/* SGSEGDMG_O:*/  base = SGCObase/100.0f; wrange = SGCOrange; break;
+                case 1:/* SGSEGDMG_M:*/  base = SGCMbase/100.0f; wrange = SGCMrange; break;
+                case 2:/* SGSEGDMG_C:*/
+                default:          base = SGCCbase/100.0f; wrange = SGCCrange; break;
+            }
+            int rndmul = rnd(wrange);
+            float veclen = base + rndmul/100.0f;
+            p.mul( veclen );
+        
+            p.rotate( 2*M_PI/SGRAYS * i + rnddir , dir );
+            Vector3 rray = Vector3(to);
+            float nvl = veclen / ( ( SGCObase / 100.0f ) + ( SGCOrange / 100.0f ) );
+            Vector3 pbv = Vector3( nvl, 0, 0);
+            pbv.rotate( 2*M_PI/SGRAYS * i + rnddir, Vector3( 0, 0, 1) );
+            pat[j+i].ds = int(veclen*100);
+            pat[j+i].rv = pbv;
+            rray.add(p);
+            sgr[j+i].rv = rray;
+        }
+    }
+}
+
+/*
+* ==========
+* 
+* ==========
+*/
 physent *hitplayer = NULL;
+
+float GetCubeFloor(int x, int y)
+{
+    sqr *s = S(x, y);
+    float floor = s->floor;
+    if (s->type == FHF)
+        floor -= (s->vdelta+S(x+1,y)->vdelta+S(x,y+1)->vdelta+S(x+1,y+1)->vdelta)/16.0f;
+    return floor;
+}
+
+float GetCubeHeight(int x, int y)
+{
+    sqr *s = S(x, y);
+    float ceil = s->ceil;
+    if(s->type == CHF)
+        ceil += (s->vdelta+S(x+1,y)->vdelta+S(x,y+1)->vdelta+S(x+1,y+1)->vdelta)/16.0f;
+    return ceil;
+}
+
+void TraceLine(Vector3 from, Vector3 to, dynent *pTracer, bool CheckPlayers, traceresult_s *tr, bool SkipTags)
+{
+    tr->end = from;
+    tr->collided = false;
+    
+    static float flNearestDist, flDist;
+    static Vector3 v;
+    static bool solid;
+
+    flNearestDist = 9999.0f;
+    
+    if(OUTBORD((int)from.x, (int)from.y)) return;
+
+    // Check if the 'line' collides with entities like mapmodels
+    loopv(ents)
+    {
+        entity &e = ents[i];
+        if(e.type!=MAPMODEL) continue; // Only check map models for now
+            
+        MapModelInfo_S* mmi = GetMapModelInfo(e.attr2);
+        if (mmi == nullptr) {
+            continue;;
+        }
+        if(!mmi->h) {
+            continue;
+        }
+
+        float lo = (float)(S(e.x, e.y)->floor+mmi->zoff+e.attr3);
+        float hi = lo+mmi->h;
+        float z = (fabs(from.z-lo) < fabs(from.z-hi)) ? lo : hi;           
+        // makevec(&v, e.x, e.y, z);
+        v.x = e.x;   
+        v.y = e.y;   
+        v.z = z;   
+        flDist = GetDistance(from, v); 
+            
+        if ((flDist < flNearestDist) && (intersect(&e, from, to, &tr->end)))
+        {
+            flNearestDist = GetDistance(from, tr->end);
+            tr->collided = true;
+        }
+    }
+
+    if (CheckPlayers)
+    {
+        // Check if the 'line' collides with players
+        loopv(players)
+        {
+            playerent *d = players[i];
+            if(!d || (d==pTracer) || (d->state != CS_ALIVE)) continue; // Only check valid players
+                
+            flDist = GetDistance(from, d->origin); 
+            
+            if ((flDist < flNearestDist) && (intersect(d, from, to, &tr->end)))
+            {
+                flNearestDist = flDist;
+                tr->collided = true;
+            }
+        }
+
+        // Check if the 'line' collides with the local player(player1)
+        playerent *d = player1; // Shortcut
+        if (d && (d!=pTracer) && !BotManager.m_pBotToView && (d->state == CS_ALIVE))
+        {
+            flDist = GetDistance(from, d->origin); 
+            
+            if ((flDist < flNearestDist) && (intersect(d, from, to, &tr->end)))
+            {
+                flNearestDist = flDist;
+                tr->collided = true;
+            }
+        }          
+    }
+
+
+    float dx = to.x-from.x;
+    float dy = to.y-from.y; 
+    int steps = (int)(sqrt(dx*dx+dy*dy)/0.9);
+    if(!steps) // If from and to are on the same cube...
+    {
+        if (GetDistance(from, to) < flNearestDist)         
+        {
+            tr->end = to;
+            sqr *s = S(int(from.x), int(from.y));
+            float flr = GetCubeFloor(int(from.x), int(from.y));
+            solid = ((!SkipTags || !s->tag) && SOLID(s));
+            if (solid || (to.z < flr) || (to.z > s->ceil))
+            {
+                tr->collided = true;
+                tr->end.z = (fabs(to.z-s->ceil) < fabs(to.z-flr)) ? s->ceil : flr;
+            }
+        }
+        return;
+    }
+    
+    float x = from.x;
+    float y = from.y;
+    int i = 0;
+    Vector3 endcube = from;
+    
+    // Now check if the 'line' is hit by a cube
+    while(i<steps)
+    {
+        if(OUTBORD((int)x, (int)y)) break;
+        if (GetDistance(from, endcube) >= flNearestDist) break;
+        sqr *s = S(int(x), int(y));
+        solid = ((!SkipTags || !s->tag) && SOLID(s));
+        if(solid) break;
+        float floor = s->floor;
+        if(s->type==FHF) floor -= s->vdelta/4.0f;
+        float ceil = s->ceil;
+        if(s->type==CHF) ceil += s->vdelta/4.0f;
+        float rz = from.z-((from.z-to.z)*(i/(float)steps));
+        if(rz<floor || rz>ceil) break;
+    
+        endcube.x = x;
+        endcube.y = y;
+        endcube.z = rz;
+        x += dx/(float)steps;
+        y += dy/(float)steps;
+        i++;
+    }
+
+    if ((i>=steps) && !tr->collided)
+    {
+        tr->end = to;
+    }
+    else
+    {
+        tr->collided = true;
+        if (GetDistance(from, endcube) < flNearestDist)
+            tr->end = endcube;
+    }
+
+    return;
+}
 
 bool plcollide(physent *d, physent *o, float &headspace, float &hi, float &lo)          // collide with physent
 {
     if(o->state!=CS_ALIVE || !o->cancollide) return false;
     const float r = o->radius+d->radius;
-    const vec dr = vec(o->o.x-d->o.x,o->o.y-d->o.y,0);
+    const Vector3 dr = Vector3(o->origin.x-d->origin.x,o->origin.y-d->origin.y,0);
     const float deyeheight = d->eyeheight, oeyeheight = o->eyeheight;
     if((d->type==ENT_PLAYER && o->type==ENT_PLAYER ? dr.sqrxy() < r*r : fabs(dr.x)<r && fabs(dr.y)<r) && dr.dotxy(d->vel) >= 0.0f)
     {
-        if(d->o.z-deyeheight<o->o.z-oeyeheight) { if(o->o.z-oeyeheight<hi) hi = o->o.z-oeyeheight-1; }
-        else if(o->o.z+o->aboveeye>lo) lo = o->o.z+o->aboveeye+1;
+        if(d->origin.z-deyeheight<o->origin.z-oeyeheight) { if(o->origin.z-oeyeheight<hi) hi = o->origin.z-oeyeheight-1; }
+        else if(o->origin.z+o->aboveeye>lo) lo = o->origin.z+o->aboveeye+1;
 
-        if(fabs(o->o.z-d->o.z)<o->aboveeye+deyeheight) { hitplayer = o; return true; }
-        headspace = d->o.z-o->o.z-o->aboveeye-deyeheight;
+        if(fabs(o->origin.z-d->origin.z)<o->aboveeye+deyeheight) { hitplayer = o; return true; }
+        headspace = d->origin.z-o->origin.z-o->aboveeye-deyeheight;
         if(headspace<0) headspace = 10;
     }
     return false;
@@ -127,10 +448,10 @@ bool mmcollide(physent *d, float &hi, float &lo)           // collide with a map
         // if(e.type==CLIP || (e.type == PLCLIP && d->type == ENT_PLAYER))
         if (e.type==CLIP || (e.type == PLCLIP && (d->type == ENT_BOT || d->type == ENT_PLAYER || (d->type == ENT_BOUNCE && ((bounceent *)d)->plclipped)))) // don't allow bots to hack themselves into plclips - Bukz 2011/04/14
         {
-            if(fabs(e.x-d->o.x) < e.attr2 + d->radius && fabs(e.y-d->o.y) < e.attr3 + d->radius)
+            if(fabs(e.x-d->origin.x) < e.attr2 + d->radius && fabs(e.y-d->origin.y) < e.attr3 + d->radius)
             {
                 const float cz = float(S(e.x, e.y)->floor+e.attr1), ch = float(e.attr4);
-                const float dz = d->o.z-d->eyeheight;
+                const float dz = d->origin.z-d->eyeheight;
                 if(dz < cz - 0.001) { if(cz<hi) hi = cz; }
                 else if(cz+ch>lo) lo = cz+ch;
                 if(hi-lo < playerheight) return true;
@@ -141,10 +462,10 @@ bool mmcollide(physent *d, float &hi, float &lo)           // collide with a map
             MapModelInfo_S* mmi = GetMapModelInfo(e.attr2);
             if(mmi == nullptr || !mmi->h) continue;
             const float r = mmi->rad+d->radius;
-            if(fabs(e.x-d->o.x)<r && fabs(e.y-d->o.y)<r)
+            if(fabs(e.x-d->origin.x)<r && fabs(e.y-d->origin.y)<r)
             {
                 const float mmz = float(S(e.x, e.y)->floor+mmi->zoff+e.attr3);
-                const float dz = d->o.z-eyeheight;
+                const float dz = d->origin.z-eyeheight;
                 if(dz<mmz) { if(mmz<hi) hi = mmz; }
                 else if(mmz+mmi->h>lo) lo = mmz+mmi->h;
                 if(hi-lo < playerheight) return true;
@@ -154,13 +475,13 @@ bool mmcollide(physent *d, float &hi, float &lo)           // collide with a map
     return false;
 }
 
-bool objcollide(physent *d, const vec &objpos, float objrad, float objheight) // collide with custom/typeless objects
+bool objcollide(physent *d, const Vector3& objpos, float objrad, float objheight) // collide with custom/typeless objects
 {
     const float r = d->radius+objrad;
-    if(fabs(objpos.x-d->o.x)<r && fabs(objpos.y-d->o.y)<r)
+    if(fabs(objpos.x-d->origin.x)<r && fabs(objpos.y-d->origin.y)<r)
     {
         const float maxdist = (d->eyeheight+d->aboveeye+objheight)/2.0f;
-        const float dz = d->o.z+(-d->eyeheight+d->aboveeye)/2.0f;
+        const float dz = d->origin.z+(-d->eyeheight+d->aboveeye)/2.0f;
         const float objz = objpos.z+objheight/2.0f;
         return dz-objz <= maxdist && dz-objz >= -maxdist;
     }
@@ -175,10 +496,10 @@ static int cornersurface = 0;
 bool collide(physent *d, bool spawn, float drop, float rise, int level) // levels 1 = map, 2 = players, 4 = models, default: 1+2+4
 {
     cornersurface = 0;
-    const float fx1 = d->o.x-d->radius;     // figure out integer cube rectangle this entity covers in map
-    const float fy1 = d->o.y-d->radius;
-    const float fx2 = d->o.x+d->radius;
-    const float fy2 = d->o.y+d->radius;
+    const float fx1 = d->origin.x-d->radius;     // figure out integer cube rectangle this entity covers in map
+    const float fy1 = d->origin.y-d->radius;
+    const float fx2 = d->origin.x+d->radius;
+    const float fy2 = d->origin.y+d->radius;
     const int x1 = int(fx1);
     const int y1 = int(fy1);
     const int x2 = int(fx2);
@@ -243,40 +564,123 @@ bool collide(physent *d, bool spawn, float drop, float rise, int level) // level
 
     if(spawn)
     {
-        d->o.z = lo+eyeheight;       // just drop to floor (sideeffect)
+        d->origin.z = lo+eyeheight;       // just drop to floor (sideeffect)
         d->onfloor = true;
     }
     else
     {
-        const float spacelo = d->o.z-eyeheight-lo;
+        const float spacelo = d->origin.z-eyeheight-lo;
         if(spacelo<0)
         {
             if(spacelo>-0.01)
             {
-                d->o.z = lo+eyeheight;   // stick on step
+                d->origin.z = lo+eyeheight;   // stick on step
             }
-            else if(spacelo>-1.26f && d->type!=ENT_BOUNCE) d->o.z += rise;       // rise thru stair
+            else if(spacelo>-1.26f && d->type!=ENT_BOUNCE) d->origin.z += rise;       // rise thru stair
             else return true;
         }
         else
         {
-            d->o.z -= min(min(drop, spacelo), headspace);       // gravity
+            d->origin.z -= min(min(drop, spacelo), headspace);       // gravity
         }
 
-        const float spacehi = hi-(d->o.z+d->aboveeye);
+        const float spacehi = hi-(d->origin.z+d->aboveeye);
         if(spacehi<0)
         {
             if(spacehi<-0.1) return true;     // hack alert!
-            if(spacelo>0.1f) d->o.z = hi-d->aboveeye; // glue to ceiling if in midair
+            if(spacelo>0.1f) d->origin.z = hi-d->aboveeye; // glue to ceiling if in midair
             d->vel.z = 0;                     // cancel out jumping velocity
         }
 
         const float floorclamp = d->crouching ? 0.1f : 0.01f;
-        d->onfloor = d->o.z-eyeheight-lo < floorclamp;
+        d->onfloor = d->origin.z-eyeheight-lo < floorclamp;
     }
     return false;
 }
 
+int intersect(playerent *d, const Vector3& from, const Vector3& to, Vector3* end)
+{
+    float dist;
+    if(d->head.x >= 0)
+    {
+        if(intersectsphere(from, to, d->head, HEADSIZE, dist))
+        {
+            if(end) (*end = to).sub(from).mul(dist).add(from);
+            return 2;
+        }
+    }
+    float y = d->yaw*RAD, p = (d->pitch/4+90)*RAD, c = cosf(p);
+    Vector3 bottom(d->origin), top(sinf(y)*c, -cosf(y)*c, sinf(p))/*, mid(top)*/;
+    bottom.z -= d->eyeheight;
+    float h = d->eyeheight /*+ d->aboveeye*/; // this mod makes the shots pass over the shoulders
+//     mid.mul(h*0.5).add(bottom);            // this mod divides the hitbox in 2
+    top.mul(h).add(bottom);
+    if( intersectcylinder(from, to, bottom, top, d->radius, dist) ) // FIXME if using 2 hitboxes
+    {
+        if(end) (*end = to).sub(from).mul(dist).add(from);
+        return 1;
+    }
+    return 0;
+
+#if 0
+    const float eyeheight = d->eyeheight;
+    Vector3 o(d->origin);
+    o.z += (d->aboveeye - eyeheight)/2;
+    return intersectbox(o, Vector3(d->radius, d->radius, (d->aboveeye + eyeheight)/2), from, to, end) ? 1 : 0;
+#endif
+}
+
+bool intersect(entity *e, const Vector3& from, const Vector3& to, Vector3* end)
+{
+    MapModelInfo_S* mmi = GetMapModelInfo(e->attr2);
+    if(mmi == nullptr || !mmi->h) return false;
+
+    float lo = float(S(e->x, e->y)->floor+mmi->zoff+e->attr3);
+    return intersectbox(Vector3(e->x, e->y, lo+mmi->h/2.0f), Vector3(mmi->rad, mmi->rad, mmi->h/2.0f), from, to, end);
+}
+
+playerent *intersectclosest(const Vector3& from, const Vector3& to, playerent *at, float &bestdist, int &hitzone, bool aiming)
+{
+    playerent *best = NULL;
+    bestdist = 1e16f;
+    int zone;
+    if(at!=player1 && player1->state==CS_ALIVE && (zone = intersect(player1, from, to)))
+    {
+        best = player1;
+        bestdist = at->origin.dist(player1->origin);
+        hitzone = zone;
+    }
+    loopv(players)
+    {
+        playerent *o = players[i];
+        if(!o || o==at || (o->state!=CS_ALIVE && (aiming || (o->state!=CS_EDITING && o->state!=CS_LAGGED)))) continue;
+        float dist = at->origin.dist(o->origin);
+        if(dist < bestdist && (zone = intersect(o, from, to)))
+        {
+            best = o;
+            bestdist = dist;
+            hitzone = zone;
+        }
+    }
+    return best;
+}
+
+playerent *playerincrosshair()
+{
+    if(camera1->type == ENT_PLAYER || (camera1->type == ENT_CAMERA && player1->spectatemode == SM_DEATHCAM))
+    {
+        float dist;
+        int hitzone;
+        return intersectclosest(camera1->origin, worldpos, (playerent *)camera1, dist, hitzone, false);
+    }
+    else return NULL;
+}
+
+/*
+* ==========
+*
+* ==========
+*/
 VARP(maxroll, 0, 0, 20); // note: when changing max value, fix network transmission
 //VAR(recoilbackfade, 0, 100, 1000);
 
@@ -284,30 +688,30 @@ void resizephysent(physent *pl, int moveres, int curtime, float min, float max)
 {
     if(pl->eyeheightvel==0.0f) return;
 
-    const bool water = hdr.waterlevel>pl->o.z;
+    const bool water = hdr.waterlevel>pl->origin.z;
     const float speed = curtime*pl->maxspeed/(water ? 2000.0f : 1000.0f);
     float h = pl->eyeheightvel * speed / moveres;
 
     loopi(moveres)
     {
         pl->eyeheight += h;
-        pl->o.z += h;
+        pl->origin.z += h;
         if(collide(pl))
         {
             pl->eyeheight -= h; // collided, revert mini-step
-            pl->o.z -= h;
+            pl->origin.z -= h;
             break;
         }
         if(pl->eyeheight<min) // clamp to min
         {
-            pl->o.z += min - pl->eyeheight;
+            pl->origin.z += min - pl->eyeheight;
             pl->eyeheight = min;
             pl->eyeheightvel = 0.0f;
             break;
         }
         if(pl->eyeheight>max)
         {
-            pl->o.z -= pl->eyeheight - max;
+            pl->origin.z -= pl->eyeheight - max;
             pl->eyeheight = max;
             pl->eyeheightvel = 0.0f;
             break;
@@ -338,14 +742,14 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
     const bool specfly = pl->type==ENT_PLAYER && ((playerent *)pl)->spectatemode==SM_FLY;
     const bool isfly = editfly || specfly;
 
-    vec d;      // vector of direction we ideally want to move in
+    Vector3 d;      // vector of direction we ideally want to move in
 
     float drop = 0, rise = 0;
 
     if(pl->type==ENT_BOUNCE)
     {
         bounceent* bounce = (bounceent *) pl;
-        water = hdr.waterlevel>pl->o.z;
+        water = hdr.waterlevel>pl->origin.z;
 
         const float speed = curtime*pl->maxspeed/(water ? 2000.0f : 1000.0f);
         const float friction = water ? 20.0f : (pl->onfloor || isfly ? 6.0f : 30.0f);
@@ -377,7 +781,7 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
     {
         const int timeinair = pl->timeinair;
         int move = pl->onladder && !pl->onfloor && pl->move == -1 ? 0 : pl->move; // movement on ladder
-        water = hdr.waterlevel>pl->o.z-0.5f;
+        water = hdr.waterlevel>pl->origin.z-0.5f;
 
         float chspeed = 0.4f;
         if(!(pl->onfloor || pl->onladder)) chspeed = 1.0f;
@@ -409,7 +813,7 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
 
         if(editfly)                // just apply velocity
         {
-            pl->o.add(d);
+            pl->origin.add(d);
             if(pl->jumpnext && !pl->trycrouch)
             {
                 pl->jumpnext = true; // fly directly upwards while holding jump keybinds
@@ -452,8 +856,8 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
                         if(pl->jumpnext)
                         {
                             pl->jumpnext = false;
-                            bool doublejump = pl->lastjump && lastmillis-pl->lastjump < 250 && pl->strafe != 0 && pl->lastjumpheight != 0 && pl->lastjumpheight != pl->o.z;
-                            pl->lastjumpheight = pl->o.z;
+                            bool doublejump = pl->lastjump && lastmillis-pl->lastjump < 250 && pl->strafe != 0 && pl->lastjumpheight != 0 && pl->lastjumpheight != pl->origin.z;
+                            pl->lastjumpheight = pl->origin.z;
                             pl->vel.z = 2.0f; // physics impulse upwards
                             if(doublejump) // more velocity on double jump
                             {
@@ -502,27 +906,27 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
     }
 
     bool collided = false;
-    vec oldorigin = pl->o;
+    Vector3 oldorigin = pl->origin;
 
     if(!editfly) loopi(moveres)                                // discrete steps collision detection & sliding
     {
         const float f = 1.0f/moveres;
 
         // try move forward
-        pl->o.x += f*d.x;
-        pl->o.y += f*d.y;
-        pl->o.z += f*d.z;
+        pl->origin.x += f*d.x;
+        pl->origin.y += f*d.y;
+        pl->origin.z += f*d.z;
         hitplayer = NULL;
         if(!collide(pl, false, drop, rise)) continue;
         else collided = true;
         if(pl->type==ENT_BOUNCE && cornersurface)
         { // try corner bounce
             float ct2f = cornersurface == 2 ? -1.0 : 1.0;
-            vec oo = pl->o, xd = d;
+            Vector3 oo = pl->origin, xd = d;
             xd.x = d.y * ct2f;
             xd.y = d.x * ct2f;
-            pl->o.x += f * (-d.x + xd.x);
-            pl->o.y += f * (-d.y + xd.y);
+            pl->origin.x += f * (-d.x + xd.x);
+            pl->origin.y += f * (-d.y + xd.y);
             if(!collide(pl, false, drop, rise))
             {
                 d = xd;
@@ -532,78 +936,78 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
                 pl->vel.mul(0.7f);
                 continue;
             }
-            pl->o = oo;
+            pl->origin = oo;
         }
         if(pl->type==ENT_CAMERA || (pl->type==ENT_PLAYER && pl->state==CS_DEAD && ((playerent *)pl)->spectatemode != SM_FLY))
         {
-            pl->o.x -= f*d.x;
-            pl->o.y -= f*d.y;
-            pl->o.z -= f*d.z;
+            pl->origin.x -= f*d.x;
+            pl->origin.y -= f*d.y;
+            pl->origin.z -= f*d.z;
             break;
         }
         if(pl->type!=ENT_BOUNCE && hitplayer)
         {
-            vec dr(hitplayer->o.x-pl->o.x,hitplayer->o.y-pl->o.y,0);
+            Vector3 dr(hitplayer->origin.x-pl->origin.x,hitplayer->origin.y-pl->origin.y,0);
             float invdist = ufInvSqrt(dr.sqrxy()),
                   push = (invdist < 10.0f ? dr.dotxy(d)*1.1f*invdist : dr.dotxy(d) * 11.0f);
 
-            pl->o.x -= f*d.x*push;
-            pl->o.y -= f*d.y*push;
+            pl->origin.x -= f*d.x*push;
+            pl->origin.y -= f*d.y*push;
             if(i==0 && pl->type==ENT_BOT) pl->yaw += (dr.cxy(d)>0 ? 2:-2); // force the bots to change direction
             if( !collide(pl, false, drop, rise) ) continue;
-            pl->o.x += f*d.x*push;
-            pl->o.y += f*d.y*push;
+            pl->origin.x += f*d.x*push;
+            pl->origin.y += f*d.y*push;
         }
         if (cornersurface)
         {
             float ct2f = (cornersurface == 2 ? -1.0 : 1.0);
             float diag = f*d.magnitudexy()*2;
-            vec vd = vec((d.y*ct2f+d.x >= 0.0f ? diag : -diag), (d.x*ct2f+d.y >= 0.0f ? diag : -diag), 0);
-            pl->o.x -= f*d.x;
-            pl->o.y -= f*d.y;
+            Vector3 vd = Vector3((d.y*ct2f+d.x >= 0.0f ? diag : -diag), (d.x*ct2f+d.y >= 0.0f ? diag : -diag), 0);
+            pl->origin.x -= f*d.x;
+            pl->origin.y -= f*d.y;
 
-            pl->o.x += vd.x;
-            pl->o.y += vd.y;
+            pl->origin.x += vd.x;
+            pl->origin.y += vd.y;
             if(!collide(pl, false, drop, rise))
             {
                 d.x = vd.x; d.y = vd.y;
                 continue;
             }
-            pl->o.x -= vd.x;
-            pl->o.y -= vd.y;
+            pl->origin.x -= vd.x;
+            pl->origin.y -= vd.y;
         }
         else
         {
 #define WALKALONGAXIS(x,y) \
-            pl->o.x -= f*d.x; \
+            pl->origin.x -= f*d.x; \
             if(!collide(pl, false, drop, rise)) \
             { \
                 d.x = 0; \
                 if(pl->type==ENT_BOUNCE) { pl->vel.x = -pl->vel.x; pl->vel.mul(0.7f); } \
                 continue; \
             } \
-            pl->o.x += f*d.x;
+            pl->origin.x += f*d.x;
             // player stuck, try slide along y axis
             WALKALONGAXIS(x,y);
             // still stuck, try x axis
             WALKALONGAXIS(y,x);
         }
 //         try just dropping down
-        pl->o.x -= f*d.x;
-        pl->o.y -= f*d.y;
+        pl->origin.x -= f*d.x;
+        pl->origin.y -= f*d.y;
         if(!collide(pl, false, drop, rise))
         {
             d.y = d.x = 0;
             continue;
         }
-        pl->o.z -= f*d.z;
+        pl->origin.z -= f*d.z;
         if(pl->type==ENT_BOUNCE) { pl->vel.z = -pl->vel.z; pl->vel.mul(0.5f); }
         break;
     }
 
-    pl->stuck = (oldorigin==pl->o);
+    pl->stuck = (oldorigin==pl->origin);
     if(collided) pl->oncollision();
-    else pl->onmoved(oldorigin.sub(pl->o));
+    else pl->onmoved(oldorigin.sub(pl->origin));
 
     if(pl->type==ENT_CAMERA) return;
 
@@ -646,14 +1050,14 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
             }
             if(pl==player1) pl->vel.z = 0;
         }
-        else if(pl->inwater && !water) audiomgr.playsound(S_SPLASH1, &pl->o);
+        else if(pl->inwater && !water) audiomgr.playsound(S_SPLASH1, &pl->origin);
         pl->inwater = water;
     }
 
     // store previous locations of all players/bots
     if(pl->type==ENT_PLAYER || pl->type==ENT_BOT)
     {
-        ((playerent *)pl)->history.update(pl->o, lastmillis);
+        ((playerent *)pl)->history.update(pl->origin, lastmillis);
     }
 
     // apply volume-resize when crouching
@@ -687,15 +1091,15 @@ VAR(physinterp, 0, 1, 1);
 
 void interppos(physent *pl)
 {
-    pl->o = pl->newpos;
-    pl->o.z += pl->eyeheight;
+    pl->origin = pl->newpos;
+    pl->origin.z += pl->eyeheight;
 
     int diff = lastphysframe - lastmillis;
     if(diff <= 0 || !physinterp) return;
 
-    vec deltapos(pl->deltapos);
+    Vector3 deltapos(pl->deltapos);
     deltapos.mul(min(diff, physframetime)/float(physframetime));
-    pl->o.add(deltapos);
+    pl->origin.add(deltapos);
 }
 
 void moveplayer(physent *pl, int moveres, bool local)
@@ -708,15 +1112,15 @@ void moveplayer(physent *pl, int moveres, bool local)
 
     if(local)
     {
-        pl->o = pl->newpos;
-        pl->o.z += pl->eyeheight;
+        pl->origin = pl->newpos;
+        pl->origin.z += pl->eyeheight;
     }
     loopi(physsteps-1) moveplayer(pl, moveres, local, physframetime);
-    if(local) pl->deltapos = pl->o;
+    if(local) pl->deltapos = pl->origin;
     moveplayer(pl, moveres, local, physframetime);
     if(local)
     {
-        pl->newpos = pl->o;
+        pl->newpos = pl->origin;
         pl->deltapos.sub(pl->newpos);
         pl->newpos.z -= pl->eyeheight;
         interppos(pl);
@@ -777,7 +1181,7 @@ void crouch(bool on)
 
 int inWater(int *type)
 {
-    if(hdr.waterlevel > (*type ? player1->o.z : (player1->o.z - player1->eyeheight))) return 1;
+    if(hdr.waterlevel > (*type ? player1->origin.z : (player1->origin.z - player1->eyeheight))) return 1;
     else return 0;
 }
 
@@ -928,7 +1332,10 @@ void findsens()
 }
 COMMAND(findsens, "");
 
-inline bool zooming(playerent *plx) { return (plx->weaponsel->type == GUN_SNIPER && ((sniperrifle *)plx->weaponsel)->scoped); }
+inline bool zooming(playerent *plx)
+{
+    return (plx->weaponsel->type == GUN_SNIPER && ((sniperrifle *)plx->weaponsel)->scoped);
+}
 
 void mousemove(int odx, int ody)
 {
@@ -991,51 +1398,21 @@ void mousemove(int odx, int ody)
 
 void entinmap(physent *d)    // brute force but effective way to find a free spawn spot in the map
 {
-    vec orig(d->o);
+    Vector3 orig(d->origin);
     loopi(100)              // try max 100 times
     {
         float dx = (rnd(21)-10)/10.0f*i;  // increasing distance
         float dy = (rnd(21)-10)/10.0f*i;
-        d->o.x += dx;
-        d->o.y += dy;
+        d->origin.x += dx;
+        d->origin.y += dy;
         if(!collide(d, true))
         {
             d->resetinterp();
             return;
         }
-        d->o = orig;
+        d->origin = orig;
     }
     // leave ent at original pos, possibly stuck
     d->resetinterp();
-    conoutf(_("can't find entity spawn spot! (%d, %d)"), d->o.x, d->o.y);
+    conoutf(_("can't find entity spawn spot! (%d, %d)"), d->origin.x, d->origin.y);
 }
-
-// void vecfromyawpitch(float yaw, float pitch, int move, int strafe, vec &m)
-// {
-//     if(move)
-//     {
-//         m.x = move*-sinf(RAD*yaw);
-//         m.y = move*cosf(RAD*yaw);
-//     }
-//     else m.x = m.y = 0;
-//
-//     if(pitch)
-//     {
-//         m.x *= cosf(RAD*pitch);
-//         m.y *= cosf(RAD*pitch);
-//         m.z = move*sinf(RAD*pitch);
-//     }
-//     else m.z = 0;
-//
-//     if(strafe)
-//     {
-//         m.x += strafe*cosf(RAD*yaw);
-//         m.y += strafe*sinf(RAD*yaw);
-//     }
-// }
-//
-// void vectoyawpitch(const vec &v, float &yaw, float &pitch)
-// {
-//     yaw = -atan2(v.x, v.y)/RAD;
-//     pitch = asin(v.z/v.magnitude())/RAD;
-// }

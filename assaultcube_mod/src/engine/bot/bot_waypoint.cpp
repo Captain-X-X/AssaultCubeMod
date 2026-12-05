@@ -22,8 +22,8 @@ VAR(xhairwpsel, 0, 1, 1);
 // FIXME: multiple selections support ?
 // well, TBH I haven't groked this myself yet, but the following curselection segfaults the client, so I'm just putting in a sane-variant until someone groks it ;-) - ft 2011sep28
 extern vector<block> sels;
-//#define curselection (xhairwpsel ? vec(sels.last().x, sels.last().y, S(sels.last().x, sels.last().y)->floor+2.0f) : vec(player1->o.x, player1->o.y, player1->o.z))
-#define curselection (vec(player1->o.x, player1->o.y, player1->o.z))
+//#define curselection (xhairwpsel ? vec(sels.last().x, sels.last().y, S(sels.last().x, sels.last().y)->floor+2.0f) : vec(player1->origin.x, player1->origin.y, player1->origin.z))
+#define curselection (vec(player1->origin.x, player1->origin.y, player1->origin.z))
 
 // Waypoint class begin
 
@@ -559,7 +559,7 @@ void CWaypointClass::Think()
      if (m_bAutoWaypoint) // is auto waypoint on?
      {
           // find the distance from the last used waypoint
-          float flDistance = GetDistance(m_vLastCreatedWP, player1->o);
+          float flDistance = GetDistance(m_vLastCreatedWP, player1->origin);
 
           bool NoLastCreatedWP = ((m_vLastCreatedWP.x == 0) && (m_vLastCreatedWP.y == 0) &&
                                                     (m_vLastCreatedWP.z == 0));
@@ -569,7 +569,7 @@ void CWaypointClass::Think()
                // check that no other reachable waypoints are nearby...
                if (!GetNearestWaypoint(player1, 10.0f))
                {
-                    AddWaypoint(player1->o, true);  // place a waypoint here
+                    AddWaypoint(player1->origin, true);  // place a waypoint here
                }
           }
      }
@@ -587,7 +587,7 @@ void CWaypointClass::Think()
           if (nearestwp)
           {
                char szWPInfo[256];
-               sprintf(szWPInfo, "Distance nearest waypoint: %f", GetDistance(player1->o, nearestwp->v_origin));
+               sprintf(szWPInfo, "Distance nearest waypoint: %f", GetDistance(player1->origin, nearestwp->v_origin));
                AddScreenText(szWPInfo);
 
                strcpy(szWPInfo, "Flags: ");
@@ -636,7 +636,7 @@ void CWaypointClass::DrawNearWaypoints()
      short i, j, MinI, MaxI, MinJ, MaxJ, Offset = (short)ceilf(15.0f / MAX_MAP_GRIDS);
      float flNearestDist = 9999.99f, flDist;
 
-     GetNodeIndexes(player1->o, &i, &j);
+     GetNodeIndexes(player1->origin, &i, &j);
      MinI = i - Offset;
      MaxI = i + Offset;
      MinJ = j - Offset;
@@ -2106,13 +2106,13 @@ void botsheadtome(void)
      {
           if (!bots[i] || !bots[i]->pBot) continue;
           bots[i]->pBot->HeadToGoal();
-          bots[i]->pBot->GoToDebugGoal(player1->o);
+          bots[i]->pBot->GoToDebugGoal(player1->origin);
      }
 }
 
 COMMAND(botsheadtome, "");
 
-void setdebuggoal(void) { v_debuggoal = player1->o; };
+void setdebuggoal(void) { v_debuggoal = player1->origin; };
 COMMAND(setdebuggoal, "");
 
 void botsheadtodebuggoal(void)
@@ -2402,7 +2402,7 @@ bool CBot::HeadToWaypoint()
      else
      {
           // Check if bot has to jump
-          vec from = m_pMyEnt->o;
+          vec from = m_pMyEnt->origin;
           from.z -= (m_pMyEnt->eyeheight - 1.25f);
           float flEndDist;
           if (!IsVisible(from, FORWARD, 3.0f, false, &flEndDist) &&
@@ -2431,13 +2431,13 @@ bool CBot::HeadToWaypoint()
                dir.mul(m_pMyEnt->radius);
 
                // Check left
-               from = m_pMyEnt->o;
+               from = m_pMyEnt->origin;
                from.sub(dir);
                if (IsVisible(from, FORWARD, 3.0f, false, &flLeftDist))
                     flLeftDist = -1.0f;
 
                // Check right
-               from = m_pMyEnt->o;
+               from = m_pMyEnt->origin;
                from.add(dir);
                if (IsVisible(from, FORWARD, 3.0f, false, &flRightDist))
                     flRightDist = -1.0f;
@@ -2555,7 +2555,7 @@ bool CBot::HeadToGoal()
                     }
                }
 
-               //debugbeam(m_pMyEnt->o, m_pCurrentWaypoint->pNode->v_origin);
+               //debugbeam(m_pMyEnt->origin, m_pCurrentWaypoint->pNode->v_origin);
           }
      }
      else

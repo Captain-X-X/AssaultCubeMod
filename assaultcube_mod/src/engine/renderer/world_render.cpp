@@ -1,7 +1,9 @@
 // worldrender.cpp: goes through all cubes in top down quad tree fashion, determines what has to
 // be rendered and how (depending on neighbouring cubes), then calls functions in rendercubes.cpp
 
-#include "cube.h"
+#include "pch.h"
+#include "world/World.h"
+
 #include "world_render.h"
 #include "world_ocull.h"
 #include "water.h"
@@ -123,7 +125,7 @@ void render_seg_new(float vx, float vy, float vh, int mip, int x, int y, int xs,
     float fsize = (float)(1<<mip);
     for(int oy = y; oy<ys; oy++) for(int ox = x; ox<xs; ox++)       // first collect occlusion information for this block
     {
-        SWS(w,ox,oy,mfactor)->occluded = isoccluded(camera1->o.x, camera1->o.y, (float)(ox<<mip), (float)(oy<<mip), fsize);
+        SWS(w,ox,oy,mfactor)->occluded = isoccluded(camera1->origin.x, camera1->origin.y, (float)(ox<<mip), (float)(oy<<mip), fsize);
     }
     
     int pvx = (int)vx>>mip;

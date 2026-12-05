@@ -6,9 +6,9 @@
 
 #include "lib/sdl2/SDL_thread.h"
 #include "renderer/render_hud.h"
-#include "client/client.h"
+#include "client/Client.h"
 #include "client/clientgame.h"
-#include "editing.h"
+// #include "editing.h"
 #include "menus.h"
 
 extern bool isdedicated;
@@ -1289,63 +1289,68 @@ bool cllock = false, clfail = false;
 
 void retrieveservers(vector<char> &data)
 {
-    ENetSocket sock = connectmaster();
-    if(sock == ENET_SOCKET_NULL)
-    {
+    // ENetSocket sock = connectmaster();
+    // if(sock == ENET_SOCKET_NULL) {
         conoutf("Master server is not replying.");
         clfail = true;
-        return;
-    }
-    clfail = false;
+    //     return;
+    // }
+    // clfail = false;
 
-    defformatstring(text)("retrieving servers from %s:%d... (esc to abort)", mastername, masterport);
-    show_out_of_renderloop_progress(0, text);
+    // defformatstring(text)("retrieving... (esc to abort)");
+    // show_out_of_renderloop_progress(0, text);
 
-    int starttime = SDL_GetTicks(), timeout = 0;
-    string request;
-    sprintf(request, "list %s %d %d\n",global_name,AC_VERSION,getbuildtype());
-    const char *req = request;
-    int reqlen = strlen(req);
-    ENetBuffer buf;
-    while(reqlen > 0)
-    {
-        enet_uint32 events = ENET_SOCKET_WAIT_SEND;
-        if(enet_socket_wait(sock, &events, 250) >= 0 && events)
-        {
-            buf.data = (void *)req;
-            buf.dataLength = reqlen;
-            int sent = enet_socket_send(sock, NULL, &buf, 1);
-            if(sent < 0) break;
-            req += sent;
-            reqlen -= sent;
-            if(reqlen <= 0) break;
-        }
-        timeout = SDL_GetTicks() - starttime;
-        show_out_of_renderloop_progress(min(float(timeout)/RETRIEVELIMIT, 1.0f), text);
-        if(interceptkey(SDLK_ESCAPE)) timeout = RETRIEVELIMIT + 1;
-        if(timeout > RETRIEVELIMIT) break;
-    }
+    // int starttime = SDL_GetTicks(), timeout = 0;
+    // string request;
+    // sprintf(request, "list %s %d %d\n",global_name,AC_VERSION,getbuildtype());
+    // const char *req = request;
+    // int reqlen = strlen(req);
+    // ENetBuffer buf;
+    // while(reqlen > 0) {
+    //     enet_uint32 events = ENET_SOCKET_WAIT_SEND;
+    //     if(enet_socket_wait(sock, &events, 250) >= 0 && events) {
+    //         buf.data = (void *)req;
+    //         buf.dataLength = reqlen;
+    //         int sent = enet_socket_send(sock, NULL, &buf, 1);
+    //         if (sent < 0) {
+    //             break;
+    //         }
+    //         req += sent;
+    //         reqlen -= sent;
+    //         if (reqlen <= 0) {
+    //             break;
+    //         }
+    //     }
+    //     timeout = SDL_GetTicks() - starttime;
+    //     show_out_of_renderloop_progress(min(float(timeout)/RETRIEVELIMIT, 1.0f), text);
+    //     if (interceptkey(SDLK_ESCAPE)) {
+    //         timeout = RETRIEVELIMIT + 1;
+    //     }
+    //     if (timeout > RETRIEVELIMIT) {
+    //         break;
+    //     }
+    // }
 
-    if(reqlen <= 0) for(;;)
-    {
-        enet_uint32 events = ENET_SOCKET_WAIT_RECEIVE;
-        if(enet_socket_wait(sock, &events, 250) >= 0 && events)
-        {
-            if(data.length() >= data.capacity()) data.reserve(4096);
-            buf.data = data.getbuf() + data.length();
-            buf.dataLength = data.capacity() - data.length();
-            int recv = enet_socket_receive(sock, NULL, &buf, 1);
-            if(recv <= 0) break;
-            data.advance(recv);
-        }
-        timeout = SDL_GetTicks() - starttime;
-        show_out_of_renderloop_progress(min(float(timeout)/RETRIEVELIMIT, 1.0f), text);
-        if(interceptkey(SDLK_ESCAPE)) timeout = RETRIEVELIMIT + 1;
-        if(timeout > RETRIEVELIMIT) break;
-    }
+    // if(reqlen <= 0) for(;;)
+    // {
+    //     enet_uint32 events = ENET_SOCKET_WAIT_RECEIVE;
+    //     if(enet_socket_wait(sock, &events, 250) >= 0 && events)
+    //     {
+    //         if(data.length() >= data.capacity()) data.reserve(4096);
+    //         buf.data = data.getbuf() + data.length();
+    //         buf.dataLength = data.capacity() - data.length();
+    //         int recv = enet_socket_receive(sock, NULL, &buf, 1);
+    //         if(recv <= 0) break;
+    //         data.advance(recv);
+    //     }
+    //     timeout = SDL_GetTicks() - starttime;
+    //     show_out_of_renderloop_progress(min(float(timeout)/RETRIEVELIMIT, 1.0f), text);
+    //     if(interceptkey(SDLK_ESCAPE)) timeout = RETRIEVELIMIT + 1;
+    //     if(timeout > RETRIEVELIMIT) break;
+    // }
 
-    if(data.length()) data.add('\0');
-    enet_socket_destroy(sock);
+    // if(data.length()) data.add('\0');
+    // enet_socket_destroy(sock);
 }
 
 VARP(masterupdatefrequency, 1, 60*60, 24*60*60);

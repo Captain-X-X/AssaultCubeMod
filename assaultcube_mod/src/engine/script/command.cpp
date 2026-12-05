@@ -6,6 +6,12 @@
 #include "renderer/api/gl/Texture.h"
 #include "server/ServerBrowser.h"
 
+// sound
+#include "sound/Sound.h"
+
+// clinet
+#include "client/Client.h"
+
 bool allowidentaccess(ident *id);
 char *exchangestr(char *o, const char *n) { delete[] o; return newstring(n); }
 void scripterr();

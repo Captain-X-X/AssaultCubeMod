@@ -1,6 +1,6 @@
 #include "cube.h"
 #include "ModelRender.h"
-#include "client/client.h"
+#include "client/Client.h"
 #include "../world_ocull.h"
 #include "physics.h"
 
@@ -156,7 +156,7 @@ void ModelRender::endModelBatches(bool flush)
                 TranslucentModel &tm = translucent.add();
                 tm.m = b.m;
                 tm.batched = &bm;
-                tm.dist = camera1->o.dist(bm.o);
+                tm.dist = camera1->origin.dist(bm.o);
                 continue;
             }
             renderBatchedModel(b.m, bm);
@@ -201,13 +201,13 @@ void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, con
 
     if(rad >= 0) {
         if(!rad) rad = m->radius;
-        if(isoccluded(camera1->o.x, camera1->o.y, o.x-rad, o.y-rad, rad*2)) return;
+        if(isoccluded(camera1->origin.x, camera1->origin.y, o.x-rad, o.y-rad, rad*2)) return;
     }
 
-    if(stenciling && d && !raycubelos(camera1->o, o, d->radius)) {
+    if(stenciling && d && !raycubelos(camera1->origin, o, d->radius)) {
         vec target(o);
         target.z += d->eyeheight;
-        if(!raycubelos(camera1->o, target, d->radius)) return;
+        if(!raycubelos(camera1->origin, target, d->radius)) return;
     }
 
     int varseed = 0;

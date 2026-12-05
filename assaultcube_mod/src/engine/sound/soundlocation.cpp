@@ -1,6 +1,8 @@
 // short living sound occurrence, dies once the sound stops
 
-#include "cube.h"
+#include "pch.h"
+#include "Sound.h"
+#include "SoundScheduler.h"
 
 #define DEBUGCOND (audiodebug==1)
 
@@ -24,7 +26,7 @@ location::location(int sound, const worldobjreference &r, int priority) : cfg(NU
     // get sound config
     cfg = &sounds[sound];
     cfg->onattach();
-    const float dist = camera1->o.dist(r.currentposition());
+    const float dist = camera1->origin.dist(r.currentposition());
     if((r.type==worldobjreference::WR_ENTITY && cfg->maxuses >= 0 && cfg->uses >= cfg->maxuses) || cfg->muted || (cfg->audibleradius && dist>cfg->audibleradius)) // check max-use limits and audible radius
     {
         stale = true;
@@ -40,7 +42,7 @@ location::location(int sound, const worldobjreference &r, int priority) : cfg(NU
     }
 
     // obtain source
-    src = sourcescheduler::instance().newsource(priority, r.currentposition());
+    src = SourceScheduler::instance().newsource(priority, r.currentposition());
     // apply configuration
     if(!src || !src->valid || !src->buffer(cfg->buf->id) || !src->looping(cfg->loop) || !setvolume(1.0f))
     {
@@ -55,10 +57,13 @@ location::location(int sound, const worldobjreference &r, int priority) : cfg(NU
 
 location::~location() 
 {
-    if(src) sourcescheduler::instance().releasesource(src);
-    if(cfg) cfg->ondetach(); 
-    if(ref)
-    {
+    if(src) {
+        SourceScheduler::instance().releasesource(src);
+    }
+    if (cfg) {
+        cfg->ondetach();
+    } 
+    if(ref) {
         ref->detach();
         DELETEP(ref);
     }
@@ -69,9 +74,10 @@ location::~location()
 void location::attachworldobjreference(const worldobjreference &r)
 {
     // ASSERT(!stale && src && src->valid);
-    if(stale) return;
-    if(ref)
-    {
+    if(stale) {
+        return;
+    }
+    if(ref) {
         ref->detach();
         DELETEP(ref);
     }
@@ -89,8 +95,7 @@ void location::evaluateworldobjref()
 // marks itself for deletion if source got lost
 void location::onsourcereassign(source *s)
 {
-    if(s==src)
-    {
+    if(s==src) {
         stale = true; 
         src = NULL;
     }
@@ -99,67 +104,61 @@ void location::onsourcereassign(source *s)
 void location::updatepos()
 {
     // ASSERT(!stale && ref);
-    if(stale) return;
+    if(stale) {
+        return;
+    }
 
-    const vec &pos = ref->currentposition();
+    const Vector3& pos = ref->currentposition();
 
     // forced fadeout radius
     bool volumeadjust = (cfg->model==soundconfig::DM_LINEAR);
     float forcedvol = 1.0f;
-    if(volumeadjust)
-    {
-        float dist = camera1->o.dist(pos);
+    if(volumeadjust) {
+        float dist = camera1->origin.dist(pos);
         if(dist>cfg->audibleradius) forcedvol = 0.0f;
         else if(dist<0) forcedvol = 1.0f;
         else forcedvol = 1.0f-(dist/cfg->audibleradius);
     }
 
     // reference determines the used model
-    switch(ref->type)
-    {
-        case worldobjreference::WR_CAMERA: break;
-        case worldobjreference::WR_PHYSENT:
-        {
-            if(!ref->nodistance()) src->position(pos);
-            if(volumeadjust) setvolume(forcedvol);
-            break;
-        }
-        case worldobjreference::WR_ENTITY:
-        {
-            entityreference &eref = *(entityreference *)ref;
-            const float vol = eref.ent->attr4<=0.0f ? 1.0f : eref.ent->attr4/255.0f;
-            float dist = camera1->o.dist(pos);
+    switch(ref->type) {
+    case worldobjreference::WR_CAMERA: break;
+    case worldobjreference::WR_PHYSENT: {
+        if(!ref->nodistance()) src->position(pos);
+        if(volumeadjust) setvolume(forcedvol);
+        break;
+    }
+    case worldobjreference::WR_ENTITY: {
+        entityreference &eref = *(entityreference *)ref;
+        const float vol = eref.ent->attr4<=0.0f ? 1.0f : eref.ent->attr4/255.0f;
+        float dist = camera1->origin.dist(pos);
 
-            if(ref->nodistance())
-            {
-                // own distance model for entities/mapsounds: linear & clamping
-                
-                const float innerradius = float(eref.ent->attr3); // full gain area / size property
-                const float outerradius = float(eref.ent->attr2); // fading gain area / radius property
+        if(ref->nodistance()) {
+            // own distance model for entities/mapsounds: linear & clamping
+            
+            const float innerradius = float(eref.ent->attr3); // full gain area / size property
+            const float outerradius = float(eref.ent->attr2); // fading gain area / radius property
 
-                if(dist <= innerradius) src->gain(1.0f*vol); // inside full gain area
-                else if(dist <= outerradius) // inside fading gain area
-                {
-                    const float fadeoutdistance = outerradius-innerradius;
-                    const float fadeout = dist-innerradius;
-                    src->gain((1.0f - fadeout/fadeoutdistance)*vol);
-                }
-                else src->gain(0.0f); // outside entity
+            if(dist <= innerradius) src->gain(1.0f*vol); // inside full gain area
+            else if(dist <= outerradius) { // inside fading gain area
+                const float fadeoutdistance = outerradius-innerradius;
+                const float fadeout = dist-innerradius;
+                src->gain((1.0f - fadeout/fadeoutdistance)*vol);
             }
-            else
-            {
-                // use openal distance model to make the sound appear from a certain direction (non-ambient)
-                src->position(pos);
-                src->gain(vol);
-            }
-            break;
+            else src->gain(0.0f); // outside entity
         }
-        case worldobjreference::WR_STATICPOS:
-        {
-            if(!ref->nodistance()) src->position(pos);
-            if(volumeadjust) setvolume(forcedvol);
-            break;
+        else {
+            // use openal distance model to make the sound appear from a certain direction (non-ambient)
+            src->position(pos);
+            src->gain(vol);
         }
+        break;
+    }
+    case worldobjreference::WR_STATICPOS: {
+        if(!ref->nodistance()) src->position(pos);
+        if(volumeadjust) setvolume(forcedvol);
+        break;
+    }
     }
 }
 
@@ -167,17 +166,11 @@ void location::update()
 {
     if(stale) return;
 
-    switch(src->state())
-    {
-        case AL_PLAYING:
-            updatepos();
-            break;
-        case AL_STOPPED:
-        case AL_PAUSED:
-        case AL_INITIAL:
-            stale = true;   
-            // DEBUG("location is stale");
-            break;
+    switch(src->state()) {
+    case AL_PLAYING: updatepos(); break;
+    case AL_STOPPED:
+    case AL_PAUSED:
+    case AL_INITIAL: stale = true; /* DEBUG("location is stale"); */ break;
     }
 }
 
@@ -221,7 +214,6 @@ void location::drop()
     src->stop();
     stale = true; // drop from collection on next update cycle
 }
-
 
 // location collection
 

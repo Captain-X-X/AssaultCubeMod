@@ -235,7 +235,7 @@ public:
      float GetDistance(const vec &o);
      float GetDistance(const vec &v1, const vec &v2);
      float GetDistance(entity *e);
-     float Get2DDistance(const vec &v) { return ::Get2DDistance(m_pMyEnt->o, v); };
+     float Get2DDistance(const vec &v) { return ::Get2DDistance(m_pMyEnt->origin, v); };
      vec GetViewAngles(void) { return vec(m_pMyEnt->pitch, m_pMyEnt->yaw, m_pMyEnt->roll); };
      void ResetMoveSpeed(void) { m_pMyEnt->move = m_pMyEnt->strafe = 0; };
      void SetMoveDir(int iMoveDir, bool add);
@@ -258,18 +258,18 @@ public:
      bool CheckCrouch(void);
      bool CheckStrafe(void);
      void CheckFOV(void);
-     bool IsVisible(const vec &o, bool CheckPlayers = false) { return ::IsVisible(m_pMyEnt->o, o,
+     bool IsVisible(const vec &o, bool CheckPlayers = false) { return ::IsVisible(m_pMyEnt->origin, o,
                                                                       (CheckPlayers) ? m_pMyEnt :
                                                                        NULL); };
-     bool IsVisible(playerent *d, bool CheckPlayers = false) { return ::IsVisible(m_pMyEnt->o, d->o,
+     bool IsVisible(playerent *d, bool CheckPlayers = false) { return ::IsVisible(m_pMyEnt->origin, d->origin,
                                                                                (CheckPlayers) ?
                                                                                 m_pMyEnt : NULL); };
      bool IsVisible(entity *e, bool CheckPlayers = false);
      bool IsVisible(vec o, int Dir, float flDist, bool CheckPlayers, float *pEndDist = NULL);
      bool IsVisible(int Dir, float flDist, bool CheckPlayers)
-                          { return IsVisible(m_pMyEnt->o, Dir, flDist, CheckPlayers); };
+                          { return IsVisible(m_pMyEnt->origin, Dir, flDist, CheckPlayers); };
      bool IsInFOV(const vec &o);
-     bool IsInFOV(playerent *d) { return IsInFOV(d->o); };
+     bool IsInFOV(playerent *d) { return IsInFOV(d->origin); };
      int GetShootDelay(void);
      virtual bool ChoosePreferredWeapon(void);
      virtual entity *SearchForEnts(bool bUseWPs, float flRange=9999.0f,
@@ -299,11 +299,11 @@ public:
      bool HeadToGoal(void);
      waypoint_s *GetWPFromNode(node_s *pNode);
      waypoint_s *GetNearestWaypoint(vec v_src, float flRange);
-     waypoint_s *GetNearestWaypoint(float flRange) { return GetNearestWaypoint(m_pMyEnt->o, flRange); };
+     waypoint_s *GetNearestWaypoint(float flRange) { return GetNearestWaypoint(m_pMyEnt->origin, flRange); };
      waypoint_s *GetNearestTriggerWaypoint(vec v_src, float flRange);
 #ifdef WP_FLOOD
      waypoint_s *GetNearestFloodWP(vec v_origin, float flRange);
-     waypoint_s *GetNearestFloodWP(float flRange) { return GetNearestFloodWP(m_pMyEnt->o, flRange); };
+     waypoint_s *GetNearestFloodWP(float flRange) { return GetNearestFloodWP(m_pMyEnt->origin, flRange); };
      waypoint_s *GetNearestTriggerFloodWP(vec v_origin, float flRange);
 #endif
      void SyncWaypoints(void);

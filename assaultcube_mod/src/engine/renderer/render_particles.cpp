@@ -3,8 +3,11 @@
 #include "cube.h"
 #include "render_particles.h"
 #include "physics.h"
-#include "client/client.h"
+#include "client/Client.h"
 #include "world_light.h"
+
+// sound
+#include "sound/Sound.h"
 
 static GLushort *hemiindices = NULL;
 static vec *hemiverts = NULL;
@@ -391,9 +394,9 @@ void render_particles(int time, int typemask)
                     sz = 1.0f + (pt.sz-1.0f)*min(p->fade, lastmillis-p->millis)/p->fade;
                     glPushMatrix();
                     glTranslatef(p->o.x, p->o.y, p->o.z);
-                    bool inside = p->o.dist(camera1->o) <= sz*1.25f; //1.25 is max wobble scale
+                    bool inside = p->o.dist(camera1->origin) <= sz*1.25f; //1.25 is max wobble scale
                     vec oc(p->o);
-                    oc.sub(camera1->o);
+                    oc.sub(camera1->origin);
                     if(reflecting && !refracting) oc.z = p->o.z - (hdr.waterlevel-0.3f);
                     glRotatef(inside ? camera1->yaw - 180 : atan2(oc.y, oc.x)/RAD - 90, 0, 0, 1);
                     glRotatef((inside ? camera1->pitch : asin(oc.z/oc.magnitude())/RAD) - 90, 1, 0, 0);
@@ -630,7 +633,7 @@ bool addbullethole(dynent *d, const Vector3& from, const Vector3& to, float radi
     int tf = type > 0 ? ( type > 1 ? 21 : 20 ) : 7;
     newparticle(o, surface, bulletholettl, tf);
     //newparticle(o, surface, bulletholettl, 7);
-    if(noisy && bulletbouncesound && bulletbouncesoundrad && d!=player1 && o.dist(camera1->o) <= bulletbouncesoundrad)
+    if(noisy && bulletbouncesound && bulletbouncesoundrad && d!=player1 && o.dist(camera1->origin) <= bulletbouncesoundrad)
     {
         audiomgr.playsound(o.z<hdr.waterlevel ? S_BULLETWATERHIT : S_BULLETHIT, &o, SP_LOW);
     }
@@ -663,7 +666,7 @@ void addshotline(dynent *pl, const Vector3& from, const Vector3& to)
     bool fx = shotlinettl > 0 && (player1->isspectating() || !multiplayer(false)); // allow fx only in spect mode and locally
     if(rnd(3) && !fx) return; // show all shotlines when fx enabled
 
-    int start = (camera1->o.dist(to) <= 10.0f) ? 8 : 5;
+    int start = (camera1->origin.dist(to) <= 10.0f) ? 8 : 5;
     vec unitv;
     float dist = to.dist(from, unitv);
     unitv.div(dist);
@@ -678,13 +681,13 @@ void addshotline(dynent *pl, const Vector3& from, const Vector3& to)
     // shotline sound fx
     if(!bulletairsoundrad) return;
     vec fromuv, touv;
-    float fd = camera1->o.dist(from, fromuv);
-    float td = camera1->o.dist(to, touv);
+    float fd = camera1->origin.dist(from, fromuv);
+    float td = camera1->origin.dist(to, touv);
     if(fd <= (float)bulletairsoundsourcerad || td <= (float)bulletairsounddestrad) return; // ignore nearly fired/detonated shots
     vec soundpos(unitv);
     soundpos.mul(fd/(fd+td)*dist);
     soundpos.add(from);
-    if(!bulletairsound || soundpos.dist(camera1->o) > bulletairsoundrad) return; // outside player radius
+    if(!bulletairsound || soundpos.dist(camera1->origin) > bulletairsoundrad) return; // outside player radius
     audiomgr.playsound(S_BULLETAIR1 + rnd(2), &soundpos, SP_LOW);
 }
 

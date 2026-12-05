@@ -145,7 +145,7 @@ public:
      bool WPIsReachable(vec from, vec to);
      //node_s *GetNearestWaypoint(vec v_src, float flRange, bool CheckVisible = true, bool SkipFloodWPs = true);
      node_s *GetNearestWaypoint(vec v_src, float flRange);
-     node_s *GetNearestWaypoint(dynent *d, float flRange) { return GetNearestWaypoint(d->o, flRange); };
+     node_s *GetNearestWaypoint(dynent *d, float flRange) { return GetNearestWaypoint(d->origin, flRange); };
      node_s *GetNearestTriggerWaypoint(vec v_src, float flRange);
      node_s *GetWaypointFromVec(const vec &v_src);
      void DrawNearWaypoints();
@@ -162,7 +162,7 @@ public:
      bool CanPlaceNodeHere(const vec &from);
      void ConnectFloodWP(node_s *pWP);
      node_s *GetNearestFloodWP(vec v_origin, float flRange, node_s *pIgnore, bool SkipTags=false);
-     node_s *GetNearestFloodWP(dynent *d, float flRange) { return GetNearestFloodWP(d->o, flRange, NULL); };
+     node_s *GetNearestFloodWP(dynent *d, float flRange) { return GetNearestFloodWP(d->origin, flRange, NULL); };
      node_s *GetNearestTriggerFloodWP(vec v_origin, float flRange);
 #endif
 };
