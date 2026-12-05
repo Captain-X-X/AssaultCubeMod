@@ -1,14 +1,26 @@
-#include "cube.h"
+#include "pch.h"
 #include "server.h"
 #include "sv_files.h"
 #include "worldio.h"
 #include "client/clientgame.h"
 #include "editing.h"
 
-servermapbuffer::servermapbuffer() : data(NULL) { gzbuf = new uchar[GZBUFSIZE]; }
-servermapbuffer::~servermapbuffer() { delete[] gzbuf; }
+servermapbuffer::servermapbuffer() 
+    : data(NULL)
+{
+    gzbuf = new uchar[GZBUFSIZE];
+}
 
-void servermapbuffer::clear() { DELETEA(data); revision = 0; }
+servermapbuffer::~servermapbuffer()
+{
+    delete[] gzbuf;
+}
+
+void servermapbuffer::clear()
+{
+    DELETEA(data); 
+    revision = 0;
+}
 
 int servermapbuffer::available()
 {

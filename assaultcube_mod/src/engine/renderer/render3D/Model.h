@@ -46,7 +46,7 @@ public:
     virtual bool load() { return false; };
     virtual void cleanup();
     
-    virtual void render(int anim, int varseed, float speed, int basetime, const Vector3& o, float yaw, float pitch, dynent *d, modelattach *a = NULL, float scale = 1.0f);
+    // virtual void render(int anim, int varseed, float speed, int basetime, const Vector3& o, float yaw, float pitch, dynent *d, modelattach *a = NULL, float scale = 1.0f);
     virtual void setskin(int tex = 0);
     
     virtual void genshadows(float height, float rad);

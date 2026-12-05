@@ -6,6 +6,7 @@
 #include "client/clientgame.h"
 #include "client/client.h"
 #include "server/protocol.h"
+#include "server/ServerBrowser.h"
 
 #define SCORERATIO(F,D) (float)(F >= 0 ? F : 0) / (float)(D > 0 ? D : 1)
 

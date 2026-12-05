@@ -750,13 +750,13 @@ void attack(bool on)
 
 void jumpn(bool on)
 {
-    if(intermission) return;
-    if(player1->isspectating())
-    {
-        if(lastmillis - player1->respawnoffset > 1000 && on) togglespect();
-    }
-    else if(player1->crouching) return;
-    else player1->jumpnext = on;
+    // if(intermission) return;
+    // if(player1->isspectating())
+    // {
+    //     if(lastmillis - player1->respawnoffset > 1000 && on) togglespect();
+    // }
+    // else if(player1->crouching) return;
+    // else player1->jumpnext = on;
 }
 
 void updatecrouch(playerent *p, bool on)
@@ -771,8 +771,8 @@ void updatecrouch(playerent *p, bool on)
 
 void crouch(bool on)
 {
-    if(player1->isspectating()) return;
-    player1->trycrouch = on;
+    // if(player1->isspectating()) return;
+    // player1->trycrouch = on;
 }
 
 int inWater(int *type)

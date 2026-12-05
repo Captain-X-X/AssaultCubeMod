@@ -28,79 +28,159 @@ VARP(confade, 0, 20, 60);
 VAR(conopen, 0, 0, 1);
 VAR(numconlines, 0, 0, 1);
 
-struct console : consolebuffer<cline>
-{
-    int conskip;
-    void setconskip(int n)
-    {
-        int visible_lines = (int)(min(fullconsole ? ((VIRTH*2 - 2*CONSPAD - 2*FONTH/3)*(fullconsole==1 ? altconsize : fullconsize))/100 : FONTH*consize, (VIRTH*2 - 2*CONSPAD - 2*FONTH/3))/ (CONSPAD + 2*FONTH/3)) - 1;
-        conskip = clamp(conskip + n, 0, clamp(conlines.length()-visible_lines, 0, conlines.length()));
-    }
-
-    static const int WORDWRAP = 80;
-
-    int fullconsole;
-    void toggleconsole()
-    {
-        if(!fullconsole) fullconsole = altconsize ? 1 : 2;
-        else fullconsole = (fullconsole + 1) % 3;
-        conopen = fullconsole;
-    }
-
-    void addline(const char *sf) { consolebuffer<cline>::addline(sf, totalmillis); numconlines++; }
-
-    void render()
-    {
-        int conwidth = (fullconsole ? VIRTW : int(floor(getradarpos().x)))*2 - 2*CONSPAD - 2*FONTH/3;
-        int h = VIRTH*2 - 2*CONSPAD - 2*FONTH/3;
-        int conheight = min(fullconsole ? (h*(fullconsole==1 ? altconsize : fullconsize))/100 : FONTH*consize, h);
-
-        if(fullconsole) blendbox(CONSPAD, CONSPAD, conwidth+CONSPAD+2*FONTH/3, conheight+CONSPAD+2*FONTH/3, true);
-
-        int numl = conlines.length(), offset = min(conskip, numl);
-
-        if(!fullconsole && confade)
-        {
-            if(!conskip)
-            {
-                numl = 0;
-                loopvrev(conlines) if(totalmillis-conlines[i].millis < confade*1000) { numl = i+1; break; }
-            }
-            else offset--;
-        }
-
-        int y = 0;
-        loopi(numl) //determine visible height
-        {
-            // shuffle backwards to fill if necessary
-            int idx = offset+i < numl ? offset+i : --offset;
-            char *line = conlines[idx].line;
-            int width, height;
-            text_bounds(line, width, height, conwidth);
-            y += height;
-            if(y > conheight) { numl = i; if(offset == idx) ++offset; break; }
-        }
-        y = CONSPAD+FONTH/3;
-        loopi(numl)
-        {
-            int idx = offset + numl-i-1;
-            char *line = conlines[idx].line;
-            draw_text(line, CONSPAD+FONTH/3, y, 0xFF, 0xFF, 0xFF, 0xFF, -1, conwidth);
-            int width, height;
-            text_bounds(line, width, height, conwidth);
-            y += height;
-        }
-    }
-
-    console() : consolebuffer<cline>(200), fullconsole(false) {}
-};
-
-console con;
-textinputbuffer cmdline;
+Console con;
+TextInputBuffer cmdline;
 char *cmdaction = NULL, *cmdprompt = NULL;
 bool saycommandon = false;
 
 VARFP(maxcon, 10, 200, 1000, con.setmaxlines(maxcon));
+
+/*
+* ==========
+*
+* ==========
+*/
+hline::hline() 
+    : buf(NULL), action(NULL), prompt(NULL) 
+{
+
+}
+
+hline::~hline()
+{
+    DELETEA(buf);
+    DELETEA(action);
+    DELETEA(prompt);
+}
+
+void hline::restore()
+{
+    copystring(cmdline.buf, buf);
+    if(cmdline.pos >= (int)strlen(cmdline.buf)) cmdline.pos = -1;
+    DELETEA(cmdaction);
+    DELETEA(cmdprompt);
+    if(action) cmdaction = newstring(action);
+    if(prompt) cmdprompt = newstring(prompt);
+}
+
+bool hline::shouldsave()
+{
+    return strcmp(cmdline.buf, buf) ||
+            (cmdaction ? !action || strcmp(cmdaction, action) : action!=NULL) ||
+            (cmdprompt ? !prompt || strcmp(cmdprompt, prompt) : prompt!=NULL);
+}
+
+void hline::save()
+{
+    buf = newstring(cmdline.buf);
+    if(cmdaction) action = newstring(cmdaction);
+    if(cmdprompt) prompt = newstring(cmdprompt);
+}
+
+void hline::run()
+{
+    pushscontext(IEXC_PROMPT);
+    if(action)
+    {
+        alias("cmdbuf", buf);
+        execute(action);
+    }
+    else if(buf[0]=='/') execute(buf+1);
+    else if(buf[0]=='>') toserver(buf+1);
+    else if(buf[0]=='%') toserver(buf);
+    else toserver(buf); // execute(buf); // still default to simple "say".
+    popscontext();
+}
+
+/*
+* ==========
+*
+* ==========
+*/
+Console::Console() 
+    : ConsoleBuffer<cline>(200), fullconsole(false) 
+{
+
+}
+
+Console::~Console()
+{
+
+}
+
+void Console::setconskip(int n)
+{
+    int visible_lines = (int)(min(fullconsole ? ((VIRTH*2 - 2*CONSPAD - 2*FONTH/3)*(fullconsole==1 ? altconsize : fullconsize))/100 : FONTH*consize, (VIRTH*2 - 2*CONSPAD - 2*FONTH/3))/ (CONSPAD + 2*FONTH/3)) - 1;
+    conskip = clamp(conskip + n, 0, clamp(conlines.length()-visible_lines, 0, conlines.length()));
+}
+
+void Console::toggleconsole()
+{
+    if(!fullconsole) fullconsole = altconsize ? 1 : 2;
+    else fullconsole = (fullconsole + 1) % 3;
+    conopen = fullconsole;
+}
+
+void Console::addline(const char *sf) 
+{ 
+    ConsoleBuffer<cline>::addline(sf, totalmillis); 
+    numconlines++; 
+}
+
+void Console::render()
+{
+    int conwidth = (fullconsole ? VIRTW : int(floor(getradarpos().x)))*2 - 2*CONSPAD - 2*FONTH/3;
+    int h = VIRTH*2 - 2*CONSPAD - 2*FONTH/3;
+    int conheight = min(fullconsole ? (h*(fullconsole==1 ? altconsize : fullconsize))/100 : FONTH*consize, h);
+
+    if(fullconsole) blendbox(CONSPAD, CONSPAD, conwidth+CONSPAD+2*FONTH/3, conheight+CONSPAD+2*FONTH/3, true);
+
+    int numl = conlines.length(), offset = min(conskip, numl);
+
+    if(!fullconsole && confade)
+    {
+        if(!conskip)
+        {
+            numl = 0;
+            loopvrev(conlines) if(totalmillis-conlines[i].millis < confade*1000) { numl = i+1; break; }
+        }
+        else offset--;
+    }
+
+    int y = 0;
+    loopi(numl) //determine visible height
+    {
+        // shuffle backwards to fill if necessary
+        int idx = offset+i < numl ? offset+i : --offset;
+        char *line = conlines[idx].line;
+        int width, height;
+        text_bounds(line, width, height, conwidth);
+        y += height;
+        if(y > conheight) { numl = i; if(offset == idx) ++offset; break; }
+    }
+    y = CONSPAD+FONTH/3;
+    loopi(numl)
+    {
+        int idx = offset + numl-i-1;
+        char *line = conlines[idx].line;
+        draw_text(line, CONSPAD+FONTH/3, y, 0xFF, 0xFF, 0xFF, 0xFF, -1, conwidth);
+        int width, height;
+        text_bounds(line, width, height, conwidth);
+        y += height;
+    }
+}
+
+/*
+* ==========
+*
+* ==========
+*/
+// Console con;
+// TextInputBuffer cmdline;
+// char *cmdaction = NULL, *cmdprompt = NULL;
+// bool saycommandon = false;
+
+// VARFP(maxcon, 10, 200, 1000, con.setmaxlines(maxcon));
 
 void setconskip(int *n) { con.setconskip(*n); }
 COMMANDN(conskip, setconskip, "i");
@@ -167,30 +247,7 @@ int getCONlength(int n)
     return strlen(CURpreSTR);
 }
 
-/** WIP ALERT */
-int rendercommand_wip(int x, int y, int w)
-{
-    int width, height = 0;
-    if( strlen(cmdline.buf) > 0 )
-    {
-        int ctx = -1;
-        switch( cmdline.buf[0] )
-        {
-            case '>': ctx = 0; break;
-            case '/': ctx = 1; break;
-            case '%': ctx = 2; break;
-            default: break;
-        }
-        defformatstring(s)("%s %s", getCONprefix(ctx), cmdline.buf+1);
-        text_bounds(s, width, height, w);
-        y -= height - FONTH;
-        draw_text(s, x, y, 0xFF, 0xFF, 0xFF, 0xFF, cmdline.pos>=0 ? cmdline.pos/*+1*/+getCONlength(ctx) : (int)strlen(s), w);
-    }
-    return height;
-}
-
 // keymap is defined externally in keymap.cfg
-
 vector<keym> keyms;
 
 const char *keycmds[keym::NUMACTIONS] = { "bind", "specbind", "editbind" };
@@ -202,7 +259,6 @@ void keymap(int *code, char *key)
     km.code = *code;
     km.name = newstring(key);
 }
-
 COMMAND(keymap, "is");
 
 keym *findbind(const char *key)
@@ -237,23 +293,20 @@ void findkey(int *code)
     result("-255");
     return;
 }
- 
+COMMAND(findkey, "i");
+
 void findkeycode(const char* s)
 {
-     for (int i = 0; i < keyms.length(); i++)
-     {
-         if(strcmp(s, keyms[i].name) == 0)
-         {
-             defformatstring(out)("%i", keyms[i].code);
-             result(out);
-             return;
-         }
-     }
-     result("-255");
-     return;
+    for (int i = 0; i < keyms.length(); i++) {
+        if(strcmp(s, keyms[i].name) == 0) {
+            defformatstring(out)("%i", keyms[i].code);
+            result(out);
+            return;
+        }
+    }
+    result("-255");
+    return;
 }
-
-COMMAND(findkey, "i");
 COMMAND(findkeycode, "s");
 
 keym *keypressed = NULL;
@@ -274,6 +327,9 @@ void bindk(const char *key, const char *action, int type)
     if(!km) { conoutf("unknown key \"%s\"", key); return; }
     bindkey(km, action, type);
 }
+COMMANDF(bind, "ss", (const char *key, const char *action) { bindk(key, action, keym::ACTION_DEFAULT); } );
+COMMANDF(specbind, "ss", (const char *key, const char *action) { bindk(key, action, keym::ACTION_SPECTATOR); } );
+COMMANDF(editbind, "ss", (const char *key, const char *action) { bindk(key, action, keym::ACTION_EDITING); } );
 
 void keybind(const char *key, int type)
 {
@@ -282,6 +338,9 @@ void keybind(const char *key, int type)
     if(type < keym::ACTION_DEFAULT || type >= keym::NUMACTIONS) { conoutf("invalid bind type \"%i\"", type); return; }
     result(km->actions[type]);
 }
+COMMANDF(keybind, "s", (const char *key) { keybind(key, keym::ACTION_DEFAULT); } );
+COMMANDF(keyspecbind, "s", (const char *key) { keybind(key, keym::ACTION_SPECTATOR); } );
+COMMANDF(keyeditbind, "s", (const char *key) { keybind(key, keym::ACTION_EDITING); } );
 
 bool bindc(int code, const char *action, int type)
 {
@@ -306,15 +365,6 @@ void searchbinds(const char *action, int type)
     names.add('\0');
     result(names.getbuf());
 }
-
-COMMANDF(keybind, "s", (const char *key) { keybind(key, keym::ACTION_DEFAULT); } );
-COMMANDF(keyspecbind, "s", (const char *key) { keybind(key, keym::ACTION_SPECTATOR); } );
-COMMANDF(keyeditbind, "s", (const char *key) { keybind(key, keym::ACTION_EDITING); } );
-
-COMMANDF(bind, "ss", (const char *key, const char *action) { bindk(key, action, keym::ACTION_DEFAULT); } );
-COMMANDF(specbind, "ss", (const char *key, const char *action) { bindk(key, action, keym::ACTION_SPECTATOR); } );
-COMMANDF(editbind, "ss", (const char *key, const char *action) { bindk(key, action, keym::ACTION_EDITING); } );
-
 COMMANDF(searchbinds, "s", (const char *action) { searchbinds(action, keym::ACTION_DEFAULT); });
 COMMANDF(searchspecbinds, "s", (const char *action) { searchbinds(action, keym::ACTION_SPECTATOR); });
 COMMANDF(searcheditbinds, "s", (const char *action) { searchbinds(action, keym::ACTION_EDITING); });
@@ -339,20 +389,20 @@ void onrelease(char *s)
 {
     addreleaseaction(s);
 }
-
 COMMAND(onrelease, "s");
 
 void saycommand(char *init)                         // turns input to the command line on or off
 {
-    SDL_EnableUNICODE(saycommandon = (init!=NULL));
+    // SDL_EnableUNICODE(saycommandon = (init!=NULL));
     setscope(false);
     setburst(false);
-    if(!editmode) g_client.input.keyRepeat(saycommandon);
+    // if(!editmode) g_client.input.keyRepeat(saycommandon);
     copystring(cmdline.buf, init ? init : ">"); // ALL cmdline.buf[0] ARE flag-chars ! ">" is for talk - the previous "no flag-char" item
     DELETEA(cmdaction);
     DELETEA(cmdprompt);
     cmdline.pos = -1;
 }
+COMMAND(saycommand, "c");
 
 void inputcommand(char *init, char *action, char *prompt)
 {
@@ -360,6 +410,7 @@ void inputcommand(char *init, char *action, char *prompt)
     if(action[0]) cmdaction = newstring(action);
     if(prompt[0]) cmdprompt = newstring(prompt);
 }
+COMMAND(inputcommand, "sss");
 
 void mapmsg(char *s)
 {
@@ -368,6 +419,7 @@ void mapmsg(char *s)
     filterservdesc(text, text);
     copystring(hdr.maptitle, text, 128);
 }
+COMMAND(mapmsg, "s");
 
 void getmapmsg(void)
 {
@@ -375,15 +427,11 @@ void getmapmsg(void)
     copystring(text, hdr.maptitle, 128);
     result(text);
 }
-
-COMMAND(saycommand, "c");
-COMMAND(inputcommand, "sss");
-COMMAND(mapmsg, "s");
 COMMAND(getmapmsg, "");
 
 #if !defined(WIN32) && !defined(__APPLE__)
 #include <X11/Xlib.h>
-#include <SDL_syswm.h>
+#include "lib/sdl2/SDL_syswm.h"
 #endif
 
 void pasteconsole(char *dst)
@@ -423,73 +471,20 @@ void pasteconsole(char *dst)
     // #endif
 }
 
-struct hline
-{
-    char *buf, *action, *prompt;
+// std::vector<hline*> history;
+// int histpos = 0;
 
-    hline() : buf(NULL), action(NULL), prompt(NULL) {}
-    ~hline()
-    {
-        DELETEA(buf);
-        DELETEA(action);
-        DELETEA(prompt);
-    }
-
-    void restore()
-    {
-        copystring(cmdline.buf, buf);
-        if(cmdline.pos >= (int)strlen(cmdline.buf)) cmdline.pos = -1;
-        DELETEA(cmdaction);
-        DELETEA(cmdprompt);
-        if(action) cmdaction = newstring(action);
-        if(prompt) cmdprompt = newstring(prompt);
-    }
-
-    bool shouldsave()
-    {
-        return strcmp(cmdline.buf, buf) ||
-               (cmdaction ? !action || strcmp(cmdaction, action) : action!=NULL) ||
-               (cmdprompt ? !prompt || strcmp(cmdprompt, prompt) : prompt!=NULL);
-    }
-
-    void save()
-    {
-        buf = newstring(cmdline.buf);
-        if(cmdaction) action = newstring(cmdaction);
-        if(cmdprompt) prompt = newstring(cmdprompt);
-    }
-
-    void run()
-    {
-        pushscontext(IEXC_PROMPT);
-        if(action)
-        {
-            alias("cmdbuf", buf);
-            execute(action);
-        }
-        else if(buf[0]=='/') execute(buf+1);
-        else if(buf[0]=='>') toserver(buf+1);
-        else if(buf[0]=='%') toserver(buf);
-        else toserver(buf); // execute(buf); // still default to simple "say".
-        popscontext();
-    }
-};
-vector<hline *> history;
-int histpos = 0;
-
-VARP(maxhistory, 0, 1000, 10000);
+// VARP(maxhistory, 0, 1000, 10000);
 
 void history_(int *n)
 {
-    static bool inhistory = false;
-    if(!inhistory && history.inrange(*n))
-    {
-        inhistory = true;
-        history[history.length() - *n - 1]->run();
-        inhistory = false;
-    }
+    // static bool inhistory = false;
+    // if(!inhistory && (int)history.size() > *n) {
+    //     inhistory = true;
+    //     history[history.size() - *n - 1]->run();
+    //     inhistory = false;
+    // }
 }
-
 COMMANDN(history, history_, "i");
 
 void execbind(keym &k, bool isdown)
@@ -521,90 +516,80 @@ void execbind(keym &k, bool isdown)
 
 void consolekey(int code, bool isdown, int cooked)
 {
-    if(isdown)
-    {
-        switch(code)
-        {
-            case SDLK_F1:
-                toggledoc();
-                break;
-
-            case SDLK_F2:
-                scrolldoc(-4);
-                break;
-
-            case SDLK_F3:
-                scrolldoc(4);
-                break;
-
-            case SDL_AC_BUTTON_WHEELUP:
-            case SDLK_UP:
-                if(histpos > history.length()) histpos = history.length();
-                if(histpos > 0) history[--histpos]->restore();
-                break;
-
-            case SDL_AC_BUTTON_WHEELDOWN:
-            case SDLK_DOWN:
-                if(histpos + 1 < history.length()) history[++histpos]->restore();
-                break;
-
-            case SDLK_TAB:
-                if(!cmdaction)
-                {
-                    complete(cmdline.buf);
-                    if(cmdline.pos>=0 && cmdline.pos>=(int)strlen(cmdline.buf)) cmdline.pos = -1;
-                }
-                break;
-
-            default:
-                resetcomplete();
-                cmdline.key(code, isdown, cooked);
-                break;
-        }
+    if(isdown) {
+        // switch(code) {
+        // // case SDLK_F1: toggledoc(); break;
+        // // case SDLK_F2: scrolldoc(-4); break;
+        // // case SDLK_F3: scrolldoc(4); break;
+        // // case SDL_AC_BUTTON_WHEELUP:
+        // // case SDLK_UP: {
+        // //     if(histpos > history.size()) histpos = history.size();
+        // //     if(histpos > 0) history[--histpos]->restore();
+        // //     break;
+        // // }
+        // // case SDL_AC_BUTTON_WHEELDOWN:
+        // // case SDLK_DOWN: {
+        // //     if(histpos + 1 < history.size()) history[++histpos]->restore();
+        // //     break;
+        // // }
+        // case SDLK_TAB: {
+        //     if(!cmdaction) {
+        //         complete(cmdline.buf);
+        //         if(cmdline.pos>=0 && cmdline.pos>=(int)strlen(cmdline.buf)) cmdline.pos = -1;
+        //     }
+        //     break;
+        // }
+        // default: {
+        //     resetcomplete();
+        //     cmdline.key(code, isdown, cooked);
+        //     break;
+        // }
+        // }
     }
     else
     {
         if(code==SDLK_RETURN || code==SDLK_KP_ENTER || code==SDL_AC_BUTTON_LEFT || code==SDL_AC_BUTTON_MIDDLE)
         {
-            // make laptop users happy; LMB shall only work with history
-            if(code == SDL_AC_BUTTON_LEFT && histpos == history.length()) return;
+            // // make laptop users happy; LMB shall only work with history
+            // if(code == SDL_AC_BUTTON_LEFT && histpos == history.size()) return;
         
-            hline *h = NULL;
-            if(cmdline.buf[0])
-            {
-                if(history.empty() || history.last()->shouldsave())
-                {
-                    if(maxhistory && history.length() >= maxhistory)
-                    {
-                        loopi(history.length()-maxhistory+1) delete history[i];
-                        history.remove(0, history.length()-maxhistory+1);
-                    }
-                    history.add(h = new hline)->save();
-                }
-                else h = history.last();
-            }
-            histpos = history.length();
+            // hline *h = NULL;
+            // if(cmdline.buf[0])
+            // {
+            //     hline* hLast = history.back();
+            //     history.pop_back();
+
+            //     if(history.empty() || hLast->shouldsave()) {
+            //         if(maxhistory && history.size() >= maxhistory) {
+            //             loopi(history.size()-maxhistory+1) delete history[i];
+            //             history.remove(0, history.size()-maxhistory+1);
+            //         }
+            //         history.add(h = new hline)->save();
+            //     }
+            //     else h = history.last();
+            // }
+            // histpos = history.size();
             saycommand(NULL);
-            if(h) h->run();
+            // if(h) h->run();
         }
         else if(code==SDLK_ESCAPE || code== SDL_AC_BUTTON_RIGHT)
         {
-            histpos = history.length();
+            // histpos = history.size();
             saycommand(NULL);
         }
     }
 }
 
-void keypress(int code, bool isdown, int cooked, SDLMod mod)
+void keypress(int code, bool isdown, int cooked, SDL_Keymod mod)
 {
     keym *haskey = NULL;
     loopv(keyms) if(keyms[i].code==code) { haskey = &keyms[i]; break; }
     if(haskey && haskey->pressed) execbind(*haskey, isdown); // allow pressed keys to release
     else if(saycommandon) consolekey(code, isdown, cooked);  // keystrokes go to commandline
-    else if(!menukey(code, isdown, cooked, mod))                  // keystrokes go to menu
-    {
-        if(haskey) execbind(*haskey, isdown);
-    }
+    // else if(!menukey(code, isdown, cooked, mod))                  // keystrokes go to menu
+    // {
+    //     if(haskey) execbind(*haskey, isdown);
+    // }
     if(isdown && identexists("KEYPRESS")) // TODO: Remove this if its misued. e.x: /KEYPRESS = [ echo You pressed key code: $arg1 ] // Output: You pressed key code: 32 (if you press the spacebar)
     {
         defformatstring(kpi)("KEYPRESS %d", code);

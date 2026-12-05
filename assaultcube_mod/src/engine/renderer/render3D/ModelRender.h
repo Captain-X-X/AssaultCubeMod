@@ -52,6 +52,9 @@ public:
     void endModelBatches(bool flush = true);
     void clearModelBatches();
     void renderModel(const char *mdl, int anim, int tex, float rad, const Vector3& o, float yaw, float pitch, float speed = 0, int basetime = 0, playerent *d = NULL, modelattach *a = NULL, float scale = 1.0f);
+
+    void renderModel(Model* pModel, int anim, int varseed, float speed, int basetime, const Vector3& o, float yaw, float pitch, dynent *d, modelattach *a = NULL, float scale = 1.0f);
+
 };
 extern ModelRender g_ModelRender;
 

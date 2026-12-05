@@ -1,10 +1,10 @@
 #ifndef CLWINDOW_H
 #define CLWINDOW_H
-#include "cube.h"
+// #include "cube.h"
 #include "pch.h"
-#include <string>
-#include <vector>
-#include <memory>
+// #include <string>
+// #include <vector>
+// #include <memory>
 
 class CInput;
 
@@ -44,6 +44,7 @@ struct windowInfo_s
     int iHeight;
     std::string title;
     bool bFullScreen;
+    bool bHasFocus;
 
     //
     int iColourBits;
@@ -63,9 +64,11 @@ class CWindow
 {
 private:
     windowInfo_s m_info;
-    SDL_Surface* m_pWindow;
+    SDL_Window* m_pWindow;
+    void* m_pGLContext;
     CWindowEventHandler m_eventHandler;
     bool m_shouldExit;
+    bool m_created;
 
     bool createWindow(windowInfo_s& winfo);
 
@@ -81,8 +84,12 @@ public:
     void update();
     void swapBuffers();
 
+    void setFullscreen(bool state);
+    void setWindowSize(int width, int height);
+    void setWindowGamma(float brightScale, Uint16* r = NULL, Uint16* g = NULL, Uint16* b = NULL);
+
     // getters
-    SDL_Surface* getSDLSurface();
+    SDL_Window* getSDLSurface();
     CWindowEventHandler& getWinEventHandler();
     const windowInfo_s& getWinInfo() const;
 

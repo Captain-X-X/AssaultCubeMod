@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "ModelMD2.h"
-// #include "texture.h"
 #include "ModelRender.h"
 
 extern int dynshadowsize;
@@ -8,50 +7,77 @@ extern int aadynshadow;
 extern int saveshadows;
 extern int dynshadowquad;
 extern int shadowyaw;
-extern vec3_t shadowdir;
-extern vec3_t shadowpos;
+extern Vector3 shadowdir;
+extern Vector3 shadowpos;
 extern int dbgstenc;
 extern int dbgvlight;
 extern int mdldlist;
-extern vec3_t modelpos;
+extern Vector3 modelpos;
 extern float modelyaw;
 extern float modelpitch;
 extern int animationinterpolationtime;
 
-ModelMD2* loadingmd2 = 0;
-
-struct md2_header
+/*
+* ==========
+* MD2 loader
+* ==========
+*/
+class MD2Loader
 {
-    int magic;
-    int version;
-    int skinwidth, skinheight;
-    int framesize;
-    int numskins, numvertices, numtexcoords;
-    int numtriangles, numglcommands, numframes;
-    int offsetskins, offsettexcoords, offsettriangles;
-    int offsetframes, offsetglcommands, offsetend;
-};
+private:
+    struct MD2Header {
+        int magic;
+        int version;
+        int skinwidth, skinheight;
+        int framesize;
+        int numskins, numvertices, numtexcoords;
+        int numtriangles, numglcommands, numframes;
+        int offsetskins, offsettexcoords, offsettriangles;
+        int offsetframes, offsetglcommands, offsetend;
+    };
 
-struct md2_vertex
-{
-    uchar vertex[3], normalindex;
-};
+    struct MD2Vertex {
+        uchar vertex[3], normalindex;
+    };
 
-struct md2_frame
-{
-    float      scale[3];
-    float      translate[3];
-    char       name[16];
-};
+    struct MD2Frame {
+        float      scale[3];
+        float      translate[3];
+        char       name[16];
+    };
 
-class MD2Part : public Mesh
-{
-public:
-    void gentcverts(std::vector<int>& glcommands, std::vector<Vector2>& tcverts, std::vector<ushort> &vindexes, std::vector<tri>& tris)
+    bool loadHeader(std::ifstream& file, MD2Header& header)
     {
+        if (!file.is_open()) {
+            return false;
+        }
+        file.read((char*)&header, sizeof(MD2Header));
+        lilswap((int *)&header, sizeof(MD2Header)/sizeof(int));
+        if(header.magic!=844121161 || header.version!=8) {
+            return false;
+        }
+        return true;
+    }
+
+    bool gentcverts(std::ifstream& file, MD2Header& header, std::vector<ushort> &vindexes, Mesh& mesh)
+    {
+        if (!file.is_open()) {
+            return false;
+        }
+
         hashtable<ivec, int> tchash;
         std::vector<ushort> idxs;
-        for(int* command = glcommands.data(); (*command)!=0;) {
+        std::vector<int> glCommands;
+        glCommands.resize(header.numglcommands);
+        file.seekg(header.offsetglcommands);
+        file.read((char*)glCommands.data(), sizeof(int) * header.numglcommands);
+        lilswap(glCommands.data(), glCommands.size());
+        if(glCommands.size() < static_cast<size_t>(header.numglcommands)) {
+            memset(&glCommands[glCommands.size()], 0, (header.numglcommands-glCommands.size())*sizeof(int));
+        }
+
+        for (int* command = glCommands.data(); (*command)!=0;) {
+            
             int numvertex = *command++;
             bool isfan = numvertex<0;
             if(isfan) numvertex = -numvertex;
@@ -65,12 +91,12 @@ public:
                 int *idx = tchash.access(tckey);
                 if(!idx) {
                     idx = &tchash[tckey];
-                    *idx = tcverts.size();
+                    *idx = mesh.m_uvs.size();
                     Vector2 uv;// = tcverts.add();
                     uv.x = u.f;
                     uv.y = v.f;
                     vindexes.push_back((ushort)vindex);
-                    tcverts.push_back(uv);
+                    mesh.m_uvs.push_back(uv);
                 }
                 idxs.push_back(*idx);
             }
@@ -82,14 +108,20 @@ public:
                     tri.vert[2] = idxs[i+2];
                 }
                 else loopk(3) tri.vert[k] = idxs[i&1 && k ? i+(1-(k-1))+1 : i+k];
-                tris.push_back(tri);
+                mesh.m_tris.push_back(tri);
             }
         }
+        return true;
     }
 
-    bool load(char *path)
+public:
+    bool load(char* path, Model* pModel)
     {
-        if(filename) {
+        if (!pModel) {
+            return false;
+        }
+
+        if (!path) {
             return true;
         }
 
@@ -98,53 +130,43 @@ public:
             return false;
         }
 
-        md2_header header;
-        fileIn.read((char*)&header, sizeof(md2_header));
-        lilswap((int *)&header, sizeof(md2_header)/sizeof(int));
-
-        if(header.magic!=844121161 || header.version!=8) {
+        MD2Header header;
+        if (!loadHeader(fileIn, header)) {
             fileIn.close();
             return false;
         }
 
-        numframes = header.numframes;
-
-        // m_meshes.push_back(new Mesh);
-        // Mesh& m = *m_meshes.back();
-        // m.owner = this;
-
-        std::vector<int> glCommands;
-        glCommands.resize(header.numglcommands);
-        fileIn.seekg(header.offsetglcommands);
-        fileIn.read((char*)glCommands.data(), sizeof(int) * header.numglcommands);
-        lilswap(glCommands.data(), glCommands.size());
-
-        if(glCommands.size() < static_cast<size_t>(header.numglcommands)) {
-            memset(&glCommands[glCommands.size()], 0, (header.numglcommands-glCommands.size())*sizeof(int));
-        }
+        pModel->m_meshes.push_back(new Mesh());
+        Mesh& mesh = *pModel->m_meshes[0];
+        mesh.numframes = header.numframes;
+        mesh.owner = pModel;
+        mesh.index = 0;
 
         std::vector<ushort> vgen;
-        gentcverts(glCommands, m_uvs, vgen, m_tris);
+        if (!gentcverts(fileIn, header, vgen, mesh)) {
+            fileIn.close();
+            return false;
+        }
 
-        numverts = m_uvs.size();
-        numtris = m_tris.size();
-        m_verts.resize(numverts * numframes + 1);
+        mesh.numverts = mesh.m_uvs.size();
+        mesh.numtris = mesh.m_tris.size();
+        mesh.m_verts.resize(mesh.numverts * mesh.numframes + 1);
 
-        std::vector<md2_vertex> tmpverts;
+        std::vector<MD2Vertex> tmpverts;
         tmpverts.resize(header.numvertices);
 
         int frame_offset = header.offsetframes;
-        vec3_t* curvert = m_verts.data();
+        Vector3* curvert = mesh.m_verts.data();
         for (int i = 0; i < header.numframes; i++) {
-            md2_frame frame;
+            MD2Frame frame;
             fileIn.seekg(frame_offset);
-            fileIn.read((char*)&frame, sizeof(md2_frame));
+            fileIn.read((char*)&frame, sizeof(MD2Frame));
             lilswap((float*)&frame, 6);
 
-            fileIn.read((char*)&tmpverts[0], sizeof(md2_vertex) * header.numvertices);
-            for (int j = 0; j < numverts; j++) {
-                const md2_vertex &v = tmpverts[vgen[j]];
-                *curvert++ = vec3_t(
+            fileIn.read((char*)&tmpverts[0], sizeof(MD2Vertex) * header.numvertices);
+            for (int j = 0; j < mesh.numverts; j++) {
+                const MD2Vertex& v = tmpverts[vgen[j]];
+                *curvert++ = Vector3(
                      ( v.vertex[0] * frame.scale[0] + frame.translate[0] ), // X
                     -( v.vertex[1] * frame.scale[1] + frame.translate[1] ), // Y
                      ( v.vertex[2] * frame.scale[2] + frame.translate[2] )  // Z
@@ -153,54 +175,34 @@ public:
             frame_offset += header.framesize;
             tmpverts.clear();
         }
-        // delete file;
         fileIn.close();
 
-        filename = newstring(path);
+        // mesh.filename = newstring(path);
+        // printf("MD2 path = %s\n", path);
         return true;
-    }
-
-    // void getdefaultanim(animstate &as, int anim, int varseed)
-    // {
-    //     //                      0   1   2   3   4   5   6   7   8   9  10  11  12   13  14  15  16  17 18  19  20   21  21  23  24
-    //     //                      I   R   A   P   P   P   J   L   F   S   T   W   P   CI  CW  CA  CP  CD  D   D   D   LD  LD  LD   F
-    //     static int frame[] =  { 0,  40, 46, 54, 58, 62, 66, 69, 72, 84, 95, 112,123,135,154,160,169,173,178,184,190,183,189,197, 0 };
-    //     static int range[] =  { 40, 6,  8,  4,  4,  4,  3,  3,  12, 11, 17, 11, 12, 19, 6,  9,  4,  5,  6,  6,  8,  1,  1,  1,   7 };
-    //     static int animfr[] = { 0,  1,  2,  3,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 24 };
-
-    //     if((size_t)anim >= sizeof(animfr)/sizeof(animfr[0])) {
-    //         as.frame = 0;
-    //         as.range = 1;
-    //         return;
-    //     }
-    //     int n = animfr[anim];
-    //     if(anim==ANIM_PAIN || anim==ANIM_DEATH || anim==ANIM_LYING_DEAD) n += uint(varseed)%3;
-    //     as.frame = frame[n];
-    //     as.range = range[n];
-    // }
-
-    void begingenshadow()
-    {
-        Model::matrixpos = 0;
-        Model::matrixstack[0].identity();
-        Model::matrixstack[0].rotate_around_z(180*RAD);
     }
 };
 
 /*
 * ==========
-* MD2 model loader
+* MD2 model
 * ==========
 */
+ModelMD2* g_pLoadingMD2 = nullptr;
 ModelMD2::ModelMD2(const char *name) 
     : Model(name, ModelTypes_t::MDL_MD2) 
 {
-
+    // g_pLoadingMD2 = this;
 }
 
 ModelMD2::~ModelMD2() 
 { 
-
+    g_pLoadingMD2 = nullptr;
+    // for (size_t i = 0; i < m_meshes.size(); i++) {
+    //     if (m_meshes[i]) {
+    //         delete m_meshes[i];
+    //     }
+    // }
 }
 
 bool ModelMD2::load()
@@ -209,15 +211,12 @@ bool ModelMD2::load()
         return true;
     }
     
-    MD2Part& mdl = *new MD2Part();
-    m_meshes.push_back(&mdl);
-    mdl.owner = this;
-    mdl.index = 0;
+    MD2Loader MD2;
     const char *pname = parentdir(m_name.c_str());
     defformatstring(name1)("bin_unix/data/packages/models/%s/tris.md2", m_name.c_str());
-    if(!mdl.load(path(name1))) {
+    if(!MD2.load(path(name1), this)) {
         formatstring(name1)("bin_unix/data/packages/models/%s/tris.md2", pname);    // try md2 in parent folder (vert sharing)
-        if(!mdl.load(path(name1))) {
+        if(!MD2.load(path(name1), this)) {
             return false;
         }
     }
@@ -227,10 +226,10 @@ bool ModelMD2::load()
         m_meshes[i]->skin  = skin;
     }
     if (skin==notexture) {
-        conoutf(_("could not load model skin for %s"), name1);
+        printf("could not load model skin for %s\n", name1);
     }
 
-    loadingmd2 = this;
+    g_pLoadingMD2 = this;
     defformatstring(name2)("bin_unix/data/packages/models/%s/md2.cfg", m_name.c_str());
     per_idents = false;
     neverpersist = true;
@@ -240,9 +239,9 @@ bool ModelMD2::load()
     }
     neverpersist = false;
     per_idents = true;
-    loadingmd2 = 0;
+    g_pLoadingMD2 = 0;
     for (size_t i = 0; i < m_meshes.size(); i++) {
-        m_meshes[i]->scaleverts(scale/16.0f, vec3_t(translate.x, -translate.y, translate.z));
+        m_meshes[i]->scaleverts(scale/16.0f, Vector3(translate.x, -translate.y, translate.z));
     }
 
     radius = calcradius();
@@ -255,30 +254,43 @@ bool ModelMD2::load()
     return true;
 }
 
+bool ModelMD2::isValidModel() const
+{
+    if (m_meshes.empty()) {
+        return false;
+    }
+    return true;
+}
+
+/*
+* ==========
+* MD2 loader command/script funcs
+* ==========
+*/
 void md2anim(char *anim, int *frame, int *range, float *speed)
 {
-    if(!loadingmd2 || loadingmd2->getMeshes().empty()) { 
-        conoutf("not loading an md2"); 
+    if(!g_pLoadingMD2 || !g_pLoadingMD2->isValidModel()) { 
+        printf("not loading an md2\n"); 
         return; 
     }
 
     int num = findanim(anim);
     if (num < 0)  { 
-        conoutf("could not find animation %s", anim); 
+        printf("could not find animation %s\n", anim); 
         return; 
     }
-    loadingmd2->getMeshes().back()->setanim(num, *frame, *range, *speed);
+    g_pLoadingMD2->getMeshes().back()->setanim(num, *frame, *range, *speed);
 }
 COMMAND(md2anim, "siif");
 
 void md2tag(char *name, char *vert1, char *vert2, char *vert3, char *vert4)
 {
-    if(!loadingmd2 || loadingmd2->getMeshes().empty()) { 
+    if(!g_pLoadingMD2 || !g_pLoadingMD2->isValidModel()) { 
         conoutf("not loading an md2"); 
         return; 
     }
 
-    Mesh& mdl = *loadingmd2->getMeshes().back();
+    Mesh& mdl = *g_pLoadingMD2->getMeshes().back();
     int indexes[4] = { -1, -1, -1, -1 }, numverts = 0;
     for (int i = 0; i < 4; i++) {
         char *vert = NULL;
@@ -306,18 +318,18 @@ void md2tag(char *name, char *vert1, char *vert2, char *vert3, char *vert4)
             case 'z':
             case 'Z': axis = 2; break;
             }
-            if(!loadingmd2->getMeshes().empty()) {
-                indexes[i] = loadingmd2->getMeshes()[0]->findvert(axis, dir);
+            if(!!g_pLoadingMD2->isValidModel()) {
+                indexes[i] = g_pLoadingMD2->getMeshes()[0]->findvert(axis, dir);
             }
         }
         if(indexes[i] < 0) { 
-            conoutf("could not find vertex %s", vert); 
+            printf("could not find vertex %s\n", vert); 
             return; 
         }
         numverts = i + 1;
     }
     if(!mdl.gentag(name, indexes, numverts)) { 
-        conoutf("could not generate tag %s", name); 
+        printf("could not generate tag %s\n", name); 
         return; 
     }
 }
@@ -325,14 +337,14 @@ COMMAND(md2tag, "sssss");
 
 void md2emit(char *tag, int *type, int *arg1, int *arg2)
 {
-    if(!loadingmd2 || loadingmd2->getMeshes().empty()) { 
-        conoutf("not loading an md2"); 
+    if(!g_pLoadingMD2 || !g_pLoadingMD2->isValidModel()) { 
+        printf("not loading an md2\n"); 
         return; 
     };
 
-    Mesh& mdl = *loadingmd2->getMeshes().back();
+    Mesh& mdl = *g_pLoadingMD2->getMeshes().back();
     if (!mdl.addemitter(tag, *type, *arg1, *arg2)) { 
-        conoutf("could not find tag %s", tag); 
+        printf("could not find tag %s\n", tag); 
         return; 
     }
 }

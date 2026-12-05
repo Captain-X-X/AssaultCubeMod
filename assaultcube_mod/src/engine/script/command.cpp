@@ -4,6 +4,7 @@
 #include "cube.h"
 #include "command.h"
 #include "renderer/api/gl/Texture.h"
+#include "server/ServerBrowser.h"
 
 bool allowidentaccess(ident *id);
 char *exchangestr(char *o, const char *n) { delete[] o; return newstring(n); }

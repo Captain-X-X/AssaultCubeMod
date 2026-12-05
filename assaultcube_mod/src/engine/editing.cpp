@@ -2,15 +2,6 @@
 
 #include "cube.h"
 
-// #include "renderer/shadow.h"
-// #include "renderer/render_text.h"
-// #include "renderer/render_model.h"
-// #include "renderer/render_hud.h"
-// #include "renderer/render_particles.h"
-// #include "renderer/rendergl.h"
-// #include "renderer/texture.h"
-// #include "renderer/world_ocull.h"
-
 #include "client/client.h"
 #include "client/clientgame.h"
 #include "server/protocol.h"
@@ -60,7 +51,7 @@ void toggleedit(bool force)
         player1->attacking = false;
     }
     // keyrepeat(editmode);
-    g_client.input.keyRepeat(editmode);
+    // g_client.input.keyRepeat(editmode);
     editing = editmode ? 1 : 0;
     //2011oct16:flowtron:keep spectator state
     //spectators are ghosts, no toggling of editmode for them!

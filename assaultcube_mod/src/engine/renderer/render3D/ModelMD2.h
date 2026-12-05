@@ -14,6 +14,7 @@ public:
     ~ModelMD2();
 
     bool load();
+    bool isValidModel() const;
 };
 
 #endif

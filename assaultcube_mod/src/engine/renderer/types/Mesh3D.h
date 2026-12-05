@@ -67,8 +67,8 @@ struct tri {
 class Mesh 
 {
 public:
-    char* name;
-    char* filename;
+    std::string m_name;
+    // std::string m_filename;
 
     // ModelPart* owner;
     Model* owner;
@@ -146,8 +146,7 @@ public:
     char *shadowfile();
 
     //
-    char* getFileName() { return filename; }
-    char* getName() { return name; }
+    std::string& getName() { return m_name; }
 };
 
 #endif

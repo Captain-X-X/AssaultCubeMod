@@ -1,0 +1,11 @@
+; scr = script ...
+
+; DO NOT CHANGE THE TEXT THAT INDICATES WHAT THE KEY DOES!!!!!
+keybind 26 forward
+keybind 22 backward
+keybind 4 left
+keybind 7 right
+keybind 44 jump
+keybind 225 crouch
+keybind -1 scrollup
+keybind 1 scrolldown

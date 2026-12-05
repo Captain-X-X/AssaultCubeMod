@@ -10,6 +10,9 @@
 #include "renderer/render_hud.h"
 #include "renderer/world_light.h"
 
+#include "server/ServerBrowser.h"
+#include "server/Net_PacketQueue.h"
+
 #include "clientgame.h"
 #include "editing.h"
 #include "menus.h"
@@ -21,7 +24,7 @@ VARP(networkdebug, 0, 0, 1);
 extern bool watchingdemo;
 extern string clientpassword;
 
-packetqueue pktlogger;
+NetPacketQueue pktlogger;
 
 void neterr(const char *s)
 {

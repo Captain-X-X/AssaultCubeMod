@@ -27,7 +27,7 @@ enum {
 * ==========
 */
 extern int hirestextures;
-extern SDL_Surface *screen;
+// extern SDL_Surface *screen;
 extern int colorbits, depthbits, stencilbits;
 extern bool firstrun, inmainloop;
 extern bool grabinput, minimized;
@@ -54,7 +54,7 @@ void fatal(const char *s, ...);
 bool initwarning(const char *desc, int level = INIT_RESET, int type = CHANGE_GFX);
 
 bool interceptkey(int sym);
-void inputgrab(bool on);
+// void inputgrab(bool on);
 void setfullscreen(bool enable);
 void screenres(int w, int h);
 #if defined(WIN32) || defined(__APPLE__) || !defined(WIN32)

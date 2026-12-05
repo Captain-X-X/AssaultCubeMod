@@ -1,6 +1,6 @@
 // client.cpp, mostly network related client game code
 
-#include "cube.h"
+#include "pch.h"
 #include "client.h"
 #include "bot/bot.h"
 #include "renderer/api/gl/Texture.h"
@@ -14,6 +14,10 @@
 #include "renderer/world_light.h"
 #include "renderer/world_ocull.h"
 
+// server
+#include "server/ServerBrowser.h"
+#include "server/Net_PacketQueue.h"
+
 #include "worldio.h"
 #include "clientgame.h"
 #include "editing.h"
@@ -26,6 +30,7 @@
 #include "hudgun.h"
 
 clientStatic g_client;
+extern NetPacketQueue pktlogger;
 
 /*
 * ==========
@@ -33,7 +38,7 @@ clientStatic g_client;
 * ==========
 */
 bool grabinput = false, minimized = false;
-SDL_Surface *screen = NULL;
+// SDL_Surface *screen = NULL;
 int initing = NOT_INITING;
 bool restoredinits = false;
 VAR(resetcfg, 0, 0, 1);
@@ -111,28 +116,19 @@ bool initwarning(const char *desc, int level, int type)
     return false;
 }
 
-void inputgrab(bool on)
-{
-#ifndef WIN32
-    if(!(screen->flags & SDL_FULLSCREEN)) SDL_WM_GrabInput(SDL_GRAB_OFF);
-    else
-#endif
-    SDL_WM_GrabInput(on ? SDL_GRAB_ON : SDL_GRAB_OFF);
-    SDL_ShowCursor(on ? SDL_DISABLE : SDL_ENABLE);
-}
+// void inputgrab(bool on)
+// {
+// #ifndef WIN32
+//     if(!(screen->flags & SDL_FULLSCREEN)) SDL_WM_GrabInput(SDL_GRAB_OFF);
+//     else
+// #endif
+//     SDL_WM_GrabInput(on ? SDL_GRAB_ON : SDL_GRAB_OFF);
+//     SDL_ShowCursor(on ? SDL_DISABLE : SDL_ENABLE);
+// }
 
 void setfullscreen(bool enable)
 {
-    if(!screen) return;
-#if defined(WIN32) || defined(__APPLE__)
-    initwarning(enable ? "fullscreen" : "windowed");
-#else
-    if(enable == !(screen->flags&SDL_FULLSCREEN))
-    {
-        SDL_WM_ToggleFullScreen(screen);
-        inputgrab(grabinput);
-    }
-#endif
+    g_client.window.setFullscreen(enable);
 }
 
 #ifdef _DEBUG
@@ -143,26 +139,9 @@ VARF(fullscreen, 0, 1, 1, setfullscreen(fullscreen!=0));
 
 void screenres(int w, int h)
 {
-#if !defined(WIN32) && !defined(__APPLE__)
-    if(initing >= INIT_RESET)
-    {
-#endif
-        scr_w = w;
-        scr_h = h;
-#if defined(WIN32) || defined(__APPLE__)
-        initwarning("screen resolution");
-#else
-        return;
-    }
-    SDL_Surface *surf = SDL_SetVideoMode(w, h, 0, SDL_OPENGL|SDL_RESIZABLE|(screen->flags&SDL_FULLSCREEN));
-    if(!surf) return;
-    screen = surf;
-    scr_w = screen->w;
-    scr_h = screen->h;
-    glViewport(0, 0, scr_w, scr_h);
-    VIRTW = scr_w*VIRTH/scr_h;
-#endif
+    g_client.window.setWindowSize(w, h);
 }
+
 #if defined(WIN32) || defined(__APPLE__) || !defined(WIN32)
 void setresdata(char *s, enet_uint32 c)
 {
@@ -179,20 +158,21 @@ VARFP(gamma, 30, 100, 300,
     if(gamma == curgamma) return;
     curgamma = gamma;
     float f = gamma/100.0f;
-    if(SDL_SetGamma(f,f,f)==-1) conoutf("Could not set gamma: %s", SDL_GetError());
+    // if(SDL_SetGamma(f,f,f)==-1) conoutf("Could not set gamma: %s", SDL_GetError());
+    g_client.window.setWindowGamma(f);
 });
 
 void cleargamma()
 {
-    if(curgamma != 100) SDL_SetGamma(1, 1, 1);
+    g_client.window.setWindowGamma(1.0f);
 }
 
 void restoregamma()
 {
     if(curgamma == 100) return;
     float f = curgamma/100.0f;
-    SDL_SetGamma(1, 1, 1);
-    SDL_SetGamma(f, f, f);
+    g_client.window.setWindowGamma(1.0f);
+    g_client.window.setWindowGamma(f);
 }
 
 void resetgl()
@@ -214,15 +194,12 @@ void resetgl()
     uniformtexres = !hirestextures;
     c2skeepalive();
 
-    SDL_SetVideoMode(0, 0, 0, 0);
-
     if (g_client.window.reload() == false) {
         printf("failed to re create window after opengl renderer change!\n");
         return;
     }
     
     const windowInfo_s& winfo = g_client.window.getWinInfo();
-    screen = g_client.window.getSDLSurface();
     gl_init(
         winfo.iWidth, 
         winfo.iHeight, 
@@ -303,7 +280,7 @@ bool interceptkey(int sym)
 
 void togglegrab()
 {
-    g_client.input.grabInput();
+    // g_client.input.grabInput();
 }
 
 COMMAND(togglegrab, "");
@@ -1029,7 +1006,7 @@ void gets2c()           // get updates from the server
 
         case ENET_EVENT_TYPE_RECEIVE:
         {
-            extern packetqueue pktlogger;
+            // extern NetPacketQueue pktlogger;
             pktlogger.queue(event.packet);
 
             if(discmillis) conoutf(_("attempting to disconnect..."));

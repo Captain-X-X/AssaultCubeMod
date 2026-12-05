@@ -99,64 +99,64 @@ struct authkey // for AUTH
     }
 };
 
-// serverbrowser
-extern void addserver(const char *servername, int serverport, int weight);
-extern char *getservername(int n);
-extern bool resolverwait(const char *name, ENetAddress *address);
-extern int connectwithtimeout(ENetSocket sock, const char *hostname, ENetAddress &remoteaddress);
-extern void writeservercfg();
-extern void refreshservers(void *menu, bool init);
-extern bool serverskey(void *menu, int code, bool isdown, int unicode);
-extern bool serverinfokey(void *menu, int code, bool isdown, int unicode);
+// // serverbrowser
+// extern void addserver(const char *servername, int serverport, int weight);
+// extern char *getservername(int n);
+// extern bool resolverwait(const char *name, ENetAddress *address);
+// extern int connectwithtimeout(ENetSocket sock, const char *hostname, ENetAddress &remoteaddress);
+// extern void writeservercfg();
+// extern void refreshservers(void *menu, bool init);
+// extern bool serverskey(void *menu, int code, bool isdown, int unicode);
+// extern bool serverinfokey(void *menu, int code, bool isdown, int unicode);
 
-struct serverinfo
-{
-    enum { UNRESOLVED = 0, RESOLVING, RESOLVED };
+// struct serverinfo
+// {
+//     enum { UNRESOLVED = 0, RESOLVING, RESOLVED };
 
-    string name;
-    string full;
-    string map;
-    string sdesc;
-    string description;
-    string cmd;
-    int mode, numplayers, maxclients, ping, protocol, minremain, resolved, port, lastpingmillis, pongflags, getinfo, menuline_from, menuline_to;
-    ENetAddress address;
-    vector<const char *> playernames;
-    uchar namedata[MAXTRANS];
-    vector<char *> infotexts;
-    uchar textdata[MAXTRANS];
-    char lang[3];
-    Vector4* bgcolor;
-    int favcat, msweight, weight;
+//     string name;
+//     string full;
+//     string map;
+//     string sdesc;
+//     string description;
+//     string cmd;
+//     int mode, numplayers, maxclients, ping, protocol, minremain, resolved, port, lastpingmillis, pongflags, getinfo, menuline_from, menuline_to;
+//     ENetAddress address;
+//     vector<const char *> playernames;
+//     uchar namedata[MAXTRANS];
+//     vector<char *> infotexts;
+//     uchar textdata[MAXTRANS];
+//     char lang[3];
+//     Vector4* bgcolor;
+//     int favcat, msweight, weight;
 
-    int uplinkqual, uplinkqual_age;
-    unsigned char uplinkstats[MAXCLIENTS + 1];
+//     int uplinkqual, uplinkqual_age;
+//     unsigned char uplinkstats[MAXCLIENTS + 1];
 
-    serverinfo()
-     : mode(0), numplayers(0), maxclients(0), ping(9999), protocol(0), minremain(0),
-       resolved(UNRESOLVED), port(-1), lastpingmillis(0), pongflags(0), getinfo(EXTPING_NOP),
-       bgcolor(NULL), favcat(-1), msweight(0), weight(0), uplinkqual(0), uplinkqual_age(0)
-    {
-        name[0] = full[0] = map[0] = sdesc[0] = description[0] = '\0';
-        loopi(3) lang[i] = '\0';
-        loopi(MAXCLIENTS + 1) uplinkstats[i] = 0;
-    }
-};
+//     serverinfo()
+//      : mode(0), numplayers(0), maxclients(0), ping(9999), protocol(0), minremain(0),
+//        resolved(UNRESOLVED), port(-1), lastpingmillis(0), pongflags(0), getinfo(EXTPING_NOP),
+//        bgcolor(NULL), favcat(-1), msweight(0), weight(0), uplinkqual(0), uplinkqual_age(0)
+//     {
+//         name[0] = full[0] = map[0] = sdesc[0] = description[0] = '\0';
+//         loopi(3) lang[i] = '\0';
+//         loopi(MAXCLIENTS + 1) uplinkstats[i] = 0;
+//     }
+// };
 
-extern serverinfo *getconnectedserverinfo();
-extern void pingservers();
-extern void updatefrommaster(int force);
+// extern serverinfo *getconnectedserverinfo();
+// extern void pingservers();
+// extern void updatefrommaster(int force);
 
-struct packetqueue
-{
-    ringbuf<ENetPacket *, 8> packets;
+// struct packetqueue
+// {
+//     ringbuf<ENetPacket *, 8> packets;
 
-    packetqueue();
-    ~packetqueue();
-    void queue(ENetPacket *p);
-    bool flushtolog(const char *logfile);
-    void clear();
-};
+//     packetqueue();
+//     ~packetqueue();
+//     void queue(ENetPacket *p);
+//     bool flushtolog(const char *logfile);
+//     void clear();
+// };
 
 // client
 extern void abortconnect();

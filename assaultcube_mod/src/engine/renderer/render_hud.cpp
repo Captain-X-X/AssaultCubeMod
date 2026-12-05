@@ -448,9 +448,9 @@ struct hudline : cline
     hudline() : type(HUDMSG_INFO) {}
 };
 
-struct hudmessages : consolebuffer<hudline>
+struct hudmessages : ConsoleBuffer<hudline>
 {
-    hudmessages() : consolebuffer<hudline>(20) {}
+    hudmessages() : ConsoleBuffer<hudline>(20) {}
 
     void addline(const char *sf)
     {
@@ -460,7 +460,7 @@ struct hudmessages : consolebuffer<hudline>
             conlines[0].type = HUDMSG_INFO;
             copystring(conlines[0].line, sf);
         }
-        else consolebuffer<hudline>::addline(sf, totalmillis);
+        else ConsoleBuffer<hudline>::addline(sf, totalmillis);
     }
     void editline(int type, const char *sf)
     {
@@ -470,7 +470,7 @@ struct hudmessages : consolebuffer<hudline>
             conlines[0].type = type;
             copystring(conlines[0].line, sf);
         }
-        else consolebuffer<hudline>::addline(sf, totalmillis).type = type;
+        else ConsoleBuffer<hudline>::addline(sf, totalmillis).type = type;
     }
     void render()
     {
@@ -1054,7 +1054,7 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
     //else draw_textf("%c%d here F1/F2 will be praised during a vote", 20*2, VIRTH+560, '\f', 0); // see position (left/top) setting in block above
 
     if(menu) rendermenu();
-    else if(command) renderdoc(40, VIRTH, max(commandh*2 - VIRTH, 0));
+    // else if(command) renderdoc(40, VIRTH, max(commandh*2 - VIRTH, 0));
 
     if(!hidehudmsgs) hudmsgs.render();
 
@@ -1194,7 +1194,8 @@ void loadingscreen(const char *fmt, ...)
             draw_text(str, w>=VIRTW ? 0 : (VIRTW-w)/2, VIRTH*3/4);
             glDisable(GL_BLEND);
         }
-        SDL_GL_SwapBuffers();
+        // SDL_GL_SwapBuffers();
+        g_client.window.swapBuffers();
     }
 
     glDisable(GL_TEXTURE_2D);
@@ -1270,6 +1271,6 @@ void show_out_of_renderloop_progress(float bar1, const char *text1, float bar2, 
     glPopMatrix();
 
     glEnable(GL_DEPTH_TEST);
-    SDL_GL_SwapBuffers();
+    g_client.window.swapBuffers();
 }
 

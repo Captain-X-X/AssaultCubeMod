@@ -1,6 +1,8 @@
 // all server side masterserver and pinging functionality
-
+#include "pch.h"
 #include "cube.h"
+#include "ServerBrowser.h"
+#include "Net_PacketQueue.h"
 
 #ifdef STANDALONE
 bool resolverwait(const char *name, ENetAddress *address)

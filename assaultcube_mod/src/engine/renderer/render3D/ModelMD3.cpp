@@ -149,10 +149,10 @@ public:
             }
 
             mesh.owner = pModel;
-            mesh.name = newstring(mheader.name);
+            mesh.m_name = std::string(mheader.name);
             mesh.numtris = mheader.numtriangles;
             mesh.numverts = mheader.numvertices;
-            mesh.filename = newstring(path);
+            // mesh.filename = newstring(path);
             mesh.index = 0;
             
             // preset mesh buffer size
@@ -232,7 +232,7 @@ bool ModelMD3::load()
             return false;
         }
         for (size_t i = 0; i < m_meshes.size(); i++) {
-            if (!m_meshes[i]->filename) {
+            if (m_meshes[i]->m_name.empty()) {
                 return false;
             }
         }
@@ -300,7 +300,7 @@ void md3skin(char *objname, char *skin)
 
     for (size_t i = 0; i < loadingmd3->m_meshes.size(); i++) { 
         Mesh& m = *loadingmd3->m_meshes[i];
-        if(!strcmp(objname, "*") || !strcmp(m.name, objname)) {
+        if(!strcmp(objname, "*") || !strcmp(m.m_name.c_str(), objname)) {
             defformatstring(spath)("%s/%s", md3dir, skin);
             m.skin = g_TextureMgr.load(spath);
         }

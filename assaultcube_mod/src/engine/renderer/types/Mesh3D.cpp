@@ -23,14 +23,14 @@ extern float modelpitch;
 extern int animationinterpolationtime;
 
 Mesh::Mesh() 
-    : name(0), owner(0), skin(notexture), tex(0), statlist(0)
+    : owner(0), skin(notexture), tex(0), statlist(0)
 {
-
+    numtags = 0;
 }
 
 Mesh::~Mesh()
 {
-    DELETEA(name);
+    // DELETEA(name);
     if(statlist) {
         glDeleteLists(statlist, 1);
     }
@@ -230,7 +230,7 @@ shadowcacheentry* Mesh::genshadowvolume(animstate &as, anpos &cur, anpos *prev, 
         }
     }
 
-    if(dbgstenc >= (numframes > 1 || as.anim&ANIM_DYNALLOC ? 2 : 1)) conoutf("%s: %d tris", filename, (idx - d->idxs())/3);
+    if(dbgstenc >= (numframes > 1 || as.anim&ANIM_DYNALLOC ? 2 : 1)) conoutf("%s: %d tris", m_name.c_str(), (idx - d->idxs())/3);
 
     d->size = (uchar *)idx - (uchar *)d;
     return d;
@@ -771,6 +771,9 @@ void Mesh::setanim(int num, int frame, int range, float speed)
 
 void Mesh::begingenshadow()
 {
+    Model::matrixpos = 0;
+    Model::matrixstack[0].identity();
+    Model::matrixstack[0].rotate_around_z(180*RAD);
 }
 
 void Mesh::endgenshadow()
@@ -829,20 +832,24 @@ void Mesh::genshadow(int aasize, int frame, stream *f)
     render(ANIM_ALL | ANIM_NOINTERP | ANIM_NOSKIN, 0, 1, lastmillis - frame, NULL);
     owner->endrender();
 
-    uchar *pixels = new uchar[2 * aasize * aasize];
+    // uchar *pixels = new uchar[2 * aasize * aasize];
+    // memset(pixels, 0, (2 * aasize * aasize));
+    std::vector<unsigned char> pixels;
+    pixels.resize(2 * aasize * aasize);
+
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, aasize, aasize, GL_RED, GL_UNSIGNED_BYTE, pixels);
+    glReadPixels(0, 0, aasize, aasize, GL_RED, GL_UNSIGNED_BYTE, pixels.data());
 
     if (aasize > 1 << dynshadowsize)
-        scaletexture(pixels, aasize, aasize, 1, pixels, 1 << dynshadowsize, 1 << dynshadowsize);
+        scaletexture(pixels.data(), aasize, aasize, 1, pixels.data(), 1 << dynshadowsize, 1 << dynshadowsize);
 
     int texsize = Maths::min(aasize, 1 << dynshadowsize);
-    blurshadow(pixels, &pixels[texsize * texsize], texsize);
+    blurshadow(pixels.data(), &pixels[texsize * texsize], texsize);
     if (f)
         f->write(&pixels[texsize * texsize], texsize * texsize);
     createtexture(m_shadows[frame], texsize, texsize, &pixels[texsize * texsize], 3, true, false, GL_ALPHA);
 
-    delete[] pixels;
+    // delete[] pixels;
 }
 
 void Mesh::genshadows(float height, float rad)
@@ -860,9 +867,11 @@ void Mesh::genshadows(float height, float rad)
     m_shadows.resize(numframes);
     glGenTextures(numframes, &m_shadows[0]);
 
-    SDL_Surface* pScreen = g_client.window.getSDLSurface();
+    // SDL_Window* pScreen = g_client.window.getSDLSurface();
+    const windowInfo_s& winfo = g_client.window.getWinInfo();
+
     int aasize = 1 << (dynshadowsize + aadynshadow);
-    while (aasize > pScreen->w || aasize > pScreen->h) {
+    while (aasize > winfo.iWidth || aasize > winfo.iHeight) {
         aasize /= 2;
     }
 
@@ -898,7 +907,7 @@ void Mesh::genshadows(float height, float rad)
     endgenshadow();
 
     glEnable(GL_FOG);
-    glViewport(0, 0, screen->w, screen->h);
+    glViewport(0, 0, winfo.iWidth, winfo.iHeight);
 
     if (f)
         delete f;
@@ -1030,15 +1039,16 @@ void Mesh::rendershadow(int anim, int varseed, float speed, int basetime, const 
 
 char *Mesh::shadowfile()
 {
-    if (!saveshadows || !filename)
-        return NULL;
+    // if (!saveshadows || m_name.empty())
+    //     return NULL;
 
-    static string s;
-    char *dir = strrchr(filename, PATHDIV);
-    if (!dir)
-        s[0] = '\0';
-    else
-        copystring(s, filename, dir - filename + 2);
-    concatstring(s, "shadows.dat");
-    return s;
+    // static string s;
+    // char* dir = strrchr(m_name.data(), PATHDIV);
+    // if (!dir)
+    //     s[0] = '\0';
+    // else
+    //     copystring(s, filename, dir - filename + 2);
+    // concatstring(s, "shadows.dat");
+    // return s;
+    return 0;
 }

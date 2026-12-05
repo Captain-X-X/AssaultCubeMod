@@ -44,7 +44,7 @@ void ModelRender::renderBatchedModel(Model* m, BatchedModel &b)
     }
 
     if(stenciling) {
-        m->render(b.anim|ANIM_NOSKIN, b.varseed, b.speed, b.basetime, b.o, b.yaw, b.pitch, b.d, a, b.scale);
+        renderModel(m, b.anim|ANIM_NOSKIN, b.varseed, b.speed, b.basetime, b.o, b.yaw, b.pitch, b.d, a, b.scale);
         return;
     }
 
@@ -61,7 +61,7 @@ void ModelRender::renderBatchedModel(Model* m, BatchedModel &b)
 
     if(b.anim&ANIM_TRANSLUCENT) {
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        m->render(b.anim|ANIM_NOSKIN, b.varseed, b.speed, b.basetime, b.o, b.yaw, b.pitch, b.d, a, b.scale);
+        renderModel(m, b.anim|ANIM_NOSKIN, b.varseed, b.speed, b.basetime, b.o, b.yaw, b.pitch, b.d, a, b.scale);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
         glDepthFunc(GL_LEQUAL);
@@ -73,7 +73,7 @@ void ModelRender::renderBatchedModel(Model* m, BatchedModel &b)
         glColor4f(color[0], color[1], color[2], m->translucency);
     }
 
-    m->render(b.anim, b.varseed, b.speed, b.basetime, b.o, b.yaw, b.pitch, b.d, a, b.scale);
+    renderModel(m, b.anim, b.varseed, b.speed, b.basetime, b.o, b.yaw, b.pitch, b.d, a, b.scale);
 
     if(b.anim&ANIM_TRANSLUCENT) {
         glDepthFunc(GL_LESS);
@@ -252,7 +252,7 @@ void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, con
 
     if (stenciling) {
         m->startrender();
-        m->render(anim|ANIM_NOSKIN, varseed, speed, basetime, o, yaw, pitch, d, a, scale);
+        renderModel(m, anim|ANIM_NOSKIN, varseed, speed, basetime, o, yaw, pitch, d, a, scale);
         m->endrender();
         return;
     }
@@ -288,7 +288,7 @@ void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, con
 
     if(anim&ANIM_TRANSLUCENT) {
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        m->render(anim|ANIM_NOSKIN, varseed, speed, basetime, o, yaw, pitch, d, a, scale);
+        renderModel(m, anim|ANIM_NOSKIN, varseed, speed, basetime, o, yaw, pitch, d, a, scale);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
         glDepthFunc(GL_LEQUAL);
@@ -300,7 +300,7 @@ void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, con
         glColor4f(color[0], color[1], color[2], m->translucency);
     }
 
-    m->render(anim, varseed, speed, basetime, o, yaw, pitch, d, a, scale);
+    renderModel(m, anim, varseed, speed, basetime, o, yaw, pitch, d, a, scale);
 
     if(anim&ANIM_TRANSLUCENT) {
         glDepthFunc(GL_LESS);
@@ -308,4 +308,112 @@ void ModelRender::renderModel(const char *mdl, int anim, int tex, float rad, con
     }
 
     m->endrender();
+}
+
+void ModelRender::renderModel(Model* pModel, int anim, int varseed, float speed, int basetime, const Vector3& o, float yaw, float pitch, dynent* d, modelattach* a, float scale)
+{
+    if (!pModel) {
+        return;
+    }
+    if(pModel->getType() == ModelTypes_t::NONE || !pModel->isLoaded()) {
+        return;
+    }
+
+    const bool md2 = pModel->getType() == ModelTypes_t::MDL_MD2;
+    const bool mirror = anim & ANIM_MIRROR;
+
+    // handle attachments before rendering.
+    if(a) {
+        for(int i = 0; a[i].tag; i++) {
+            Model* m = (Model*)a[i].pModel;
+
+            if (md2) {
+                if(a[i].pos) {
+                    pModel->link(NULL, a[i].tag, a[i].pos);
+                }
+            }
+            else {
+                for (size_t j = 0; j < m->getMeshes().size(); j++) {
+                    Mesh* p = m ? m->m_meshes[j] : NULL;
+                    if (pModel->link(p, a[i].tag, a[i].pos) && p) {
+                        p->index = pModel->m_meshes.size() + i;
+                    }
+                }
+            }
+        }
+    }
+
+    // rendering state.
+    if(!pModel->cullface) {
+        glDisable(GL_CULL_FACE);
+    }
+    else if(mirror) {
+        glCullFace(GL_BACK);
+    }
+
+    // shadow positioning.
+    if(stenciling && (md2 ? !pModel->m_meshes[0]->index : true)) {
+        shadowdir = Vector3(0, 1/SQRT2, -1/SQRT2);
+        shadowdir.rotate_around_z((-shadowyaw-yaw-180.0f)*RAD);
+        shadowdir.rotate_around_y(-pitch*RAD);
+        (shadowpos = shadowdir).mul(pModel->shadowdist);
+    }
+
+    // Model transform.
+    modelpos = o;
+    modelyaw = yaw;
+    modelpitch = pitch;
+
+    Model::matrixpos = 0;
+    Model::matrixstack[0].identity();
+    Model::matrixstack[0].translate(o);
+    Model::matrixstack[0].rotate_around_z((yaw+180)*RAD);
+    Model::matrixstack[0].rotate_around_y(-pitch*RAD);
+
+    if(mirror || scale != 1) {
+        Model::matrixstack[0].scale(
+            scale,
+            mirror ? -scale : scale,
+            scale
+        );
+    }
+
+    for (size_t i = 0; i < pModel->m_meshes.size(); i++) {
+        pModel->m_meshes[i]->render(anim, varseed, speed, basetime, d);
+    }
+
+    // restore rendering state.
+    if(!pModel->cullface) glEnable(GL_CULL_FACE);
+    else if(mirror) glCullFace(GL_FRONT);
+
+    // handle attachments after rendering.
+    if(a) {
+        for(int i = 0; a[i].tag; i++) {
+            if(md2) {
+                if(a[i].pos) {
+                    pModel->link(NULL, a[i].tag, NULL);
+                }
+
+                Model *m = a[i].pModel;
+                if(!m) {
+                    continue;
+                }
+
+                m->m_meshes[0]->index = pModel->m_meshes.size() + i;
+                m->setskin();
+                renderModel(
+                    m,
+                    anim, varseed, speed, basetime,
+                    o, yaw, pitch, d, NULL, scale
+                );
+            }
+            else {
+                pModel->link(NULL, a[i].tag);
+            }
+        }
+    }
+
+    if(d) {
+        d->lastrendered = lastmillis;
+    }
 }

@@ -1,4 +1,7 @@
 // hardcoded sounds, defined in sounds.cfg
+#ifndef SOUND_H
+#define SOUND_H
+#include "pch.h"
 
 
 enum
@@ -449,3 +452,37 @@ extern int audiodebug;
 extern audiomanager audiomgr;
 
 #endif //#ifndef STANDALONE
+
+// enum class SoundPlayerType_t : char {
+//     SND_OGG,
+//     SND_MP3,
+//     SND_WAV,
+// };
+// class iSoundPlayBuffer
+// {
+// protected:
+//     SoundPlayerType_t m_type;
+
+// protected:
+//     virtual ~iSoundPlayBuffer() { }
+//     bool registerSoundPlayer();
+//     virtual void play(unsigned int soundId) = 0;
+// };
+
+// /*
+// * ==========
+// * 
+// * ==========
+// */
+// class SoundManager
+// {
+// private:
+
+// public:
+//     SoundManager();
+//     ~SoundManager();
+
+// };
+// extern SoundManager g_SoundMgr;
+
+#endif

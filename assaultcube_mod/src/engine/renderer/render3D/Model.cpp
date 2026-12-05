@@ -84,111 +84,6 @@ void Model::cleanup()
     }
 }
 
-void Model::render(
-    int anim, int varseed, float speed, int basetime,
-    const Vector3& o, float yaw, float pitch,
-    dynent* d, modelattach* a, float scale)
-{
-    if(m_type == ModelTypes_t::NONE || !m_loaded) {
-        return;
-    }
-
-    const bool md2 = m_type == ModelTypes_t::MDL_MD2;
-    const bool mirror = anim & ANIM_MIRROR;
-
-    // handle attachments before rendering.
-    if(a) {
-        for(int i = 0; a[i].tag; i++) {
-            Model* m = (Model *)a[i].pModel;
-
-            if (md2) {
-                if(a[i].pos) {
-                    link(NULL, a[i].tag, a[i].pos);
-                }
-            }
-            else {
-                Mesh* p = m ? m->m_meshes[0] : NULL;
-                if (link(p, a[i].tag, a[i].pos) && p) {
-                    p->index = m_meshes.size() + i;
-                }
-            }
-        }
-    }
-
-    // rendering state.
-    if(!cullface) {
-        glDisable(GL_CULL_FACE);
-    }
-    else if(mirror) {
-        glCullFace(GL_BACK);
-    }
-
-    // shadow positioning.
-    if(stenciling && (md2 ? !m_meshes[0]->index : true)) {
-        shadowdir = Vector3(0, 1/SQRT2, -1/SQRT2);
-        shadowdir.rotate_around_z((-shadowyaw-yaw-180.0f)*RAD);
-        shadowdir.rotate_around_y(-pitch*RAD);
-        (shadowpos = shadowdir).mul(shadowdist);
-    }
-
-    // Model transform.
-    modelpos = o;
-    modelyaw = yaw;
-    modelpitch = pitch;
-
-    matrixpos = 0;
-    matrixstack[0].identity();
-    matrixstack[0].translate(o);
-    matrixstack[0].rotate_around_z((yaw+180)*RAD);
-    matrixstack[0].rotate_around_y(-pitch*RAD);
-
-    if(mirror || scale != 1) {
-        matrixstack[0].scale(
-            scale,
-            mirror ? -scale : scale,
-            scale
-        );
-    }
-
-    for (size_t i = 0; i < m_meshes.size(); i++) {
-        m_meshes[i]->render(anim, varseed, speed, basetime, d);
-    }
-
-    // restore rendering state.
-    if(!cullface) glEnable(GL_CULL_FACE);
-    else if(mirror) glCullFace(GL_FRONT);
-
-    // handle attachments after rendering.
-    if(a) {
-        for(int i = 0; a[i].tag; i++) {
-            if(md2) {
-                if(a[i].pos) {
-                    link(NULL, a[i].tag, NULL);
-                }
-
-                Model *m = a[i].pModel;
-                if(!m) {
-                    continue;
-                }
-
-                m->m_meshes[0]->index = m_meshes.size() + i;
-                m->setskin();
-                m->render(
-                    anim, varseed, speed, basetime,
-                    o, yaw, pitch, d, NULL, scale
-                );
-            }
-            else {
-                link(NULL, a[i].tag);
-            }
-        }
-    }
-
-    if(d) {
-        d->lastrendered = lastmillis;
-    }
-}
-
 bool Model::link(Mesh* pLink, const char *tag, Vector3* pos)
 {
     for (size_t i = 0; i < m_meshes.size(); i++) if (m_meshes[i]->link(pLink, tag, pos)) return true;
@@ -370,6 +265,7 @@ Model* ModelManager::addModel(const std::string& name, ModelTypes_t type)
     // if (name.empty()) {
     // }
     m_models.push_back(new Model(name.c_str(), type));
+    return m_models.back();
 }
 
 Model* ModelManager::addModel(const Model& mdl)

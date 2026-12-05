@@ -397,6 +397,7 @@ playerent::playerent()
     skin_noteam = skin_cla = skin_rvsf = NULL;
     loopi(2) nextskin[i] = 0;
     respawn();
+
 }
 
 playerent::~playerent()

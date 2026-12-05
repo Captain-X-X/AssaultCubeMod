@@ -1,13 +1,12 @@
 // server.cpp: little more than enhanced multicaster
 // runs dedicated or as client coroutine
 
-#include "cube.h"
-
 #define DEBUGCOND (true)
-
+#include "pch.h"
+// #include "cube.h"
 #include "server.h"
+#include "Net_PacketQueue.h"
 #include "sv_files.h"
-// 2011feb05:ft: quitproc
 #include "signal.h"
 #include "client/clientgame.h"
 #include "editing.h"

@@ -27,7 +27,7 @@ hashtable<const char *, gmenu> menus;
 gmenu *curmenu = NULL, *lastmenu = NULL;
 Vector4* menuselbgcolor = NULL;
 
-vector<gmenu *> menustack;
+vector<gmenu*> menustack;
 
 VARP(browsefiledesc, 0, 1, 1);
 
@@ -190,634 +190,693 @@ void rendermenu()
     m.render();
 }
 
-void mitem::render(int x, int y, int w)
+void MenuOption::render(int x, int y, int w)
 {
     if(isselection()) renderbg(x, y, w, menuselbgcolor);
     else if(bgcolor) renderbg(x, y, w, bgcolor);
 }
 
-void mitem::renderbg(int x, int y, int w, Vector4* c)
+void MenuOption::renderbg(int x, int y, int w, Vector4* c)
 {
     if(isselection()) blendbox(x-FONTH/4, y-FONTH/6, x+w+FONTH/4, y+FONTH+FONTH/6, false, -1, c);
     else blendbox(x, y, x+w, y+FONTH, false, -1, c);
 }
 
-bool mitem::isselection() { return parent->allowinput && !parent->hotkeys && parent->items.inrange(parent->menusel) && parent->items[parent->menusel]==this; }
-
-Vector4 mitem::gray(0.2f, 0.2f, 0.2f);
-Vector4 mitem::white(1.0f, 1.0f, 1.0f);
-Vector4 mitem::whitepulse(1.0f, 1.0f, 1.0f);
-
-// text item
-
-struct mitemmanual : mitem
+bool MenuOption::isselection()
 {
-    const char *text, *action, *hoveraction, *desc;
+    return parent->allowinput && !parent->hotkeys && parent->items.inrange(parent->menusel) && parent->items[parent->menusel] == this;
+}
 
-    mitemmanual(gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc) : mitem(parent, bgcolor, mitem::TYPE_MANUAL), text(text), action(action), hoveraction(hoveraction), desc(desc) {}
+Vector4 MenuOption::gray(0.2f, 0.2f, 0.2f);
+Vector4 MenuOption::white(1.0f, 1.0f, 1.0f);
+Vector4 MenuOption::whitepulse(1.0f, 1.0f, 1.0f);
 
-    virtual int width() { return text_width(text); }
+/*
+* ==========
+*
+* ==========
+*/
+mitemmanual::mitemmanual(gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc)
+    : MenuOption(parent, bgcolor, MenuOption::TYPE_MANUAL), text(text), action(action), hoveraction(hoveraction), desc(desc)
+{
 
-    virtual void render(int x, int y, int w)
+}
+
+int mitemmanual::width()
+{
+    return text_width(text);
+}
+
+void mitemmanual::render(int x, int y, int w)
+{
+    MenuOption::render(x, y, w);
+    draw_text(text, x, y);
+}
+
+void mitemmanual::focus(bool on)
+{
+    if(on && hoveraction) execute(hoveraction);
+}
+
+void mitemmanual::select()
+{
+    if(action && action[0])
     {
-        mitem::render(x, y, w);
-        draw_text(text, x, y);
-    }
-
-    virtual void focus(bool on)
-    {
-        if(on && hoveraction) execute(hoveraction);
-    }
-
-    virtual void select()
-    {
-        if(action && action[0])
+        gmenu *oldmenu = curmenu;
+        push("arg1", text);
+        setcontext("menu", curmenu->name);
+        int result = execute(action);
+        resetcontext();
+        pop("arg1");
+        if(result >= 0 && oldmenu == curmenu)
         {
-            gmenu *oldmenu = curmenu;
-            push("arg1", text);
-            setcontext("menu", curmenu->name);
-            int result = execute(action);
-            resetcontext();
-            pop("arg1");
-            if(result >= 0 && oldmenu == curmenu)
-            {
-                menuset(NULL, false);
-                menustack.shrink(0);
-            }
+            menuset(NULL, false);
+            menustack.shrink(0);
         }
     }
-    virtual const char *getdesc() { return desc; }
-    virtual const char *gettext() { return text; }
-    virtual const char *getaction() { return action; }
-};
+}
 
-struct mitemtext : mitemmanual
+const char* mitemmanual::getdesc()
 {
-    mitemtext(gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, hoveraction, bgcolor, desc) {}
-    virtual ~mitemtext()
-    {
-        DELETEA(text);
-        DELETEA(action);
-        DELETEA(hoveraction);
-        DELETEA(desc);
-    }
-};
+    return desc;
+}
 
-struct mitemtextvar : mitemmanual
+const char* mitemmanual::gettext()
 {
-    string dtext;
-    const char *textexp;
-    mitemtextvar(gmenu *parent, const char *evalp, char *action, char *hoveraction) : mitemmanual(parent, dtext, action, hoveraction, NULL, NULL)
-    {
-        dtext[0] = '\0';
-        textexp = evalp;
-    }
-    virtual ~mitemtextvar()
-    {
-        DELETEA(textexp);
-        DELETEA(action);
-        DELETEA(hoveraction);
-    }
-    virtual void init()
-    {
-        char *r = executeret(textexp);
-        copystring(dtext, r ? r : "");
-        if(r) delete[] r;
-    }
-};
+    return text;
+}
 
+const char* mitemmanual::getaction()
+{
+    return action;
+}
+
+/*
+* ==========
+*
+* ==========
+*/
+mitemtext::mitemtext(gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc)
+    : mitemmanual(parent, text, action, hoveraction, bgcolor, desc)
+{
+
+}
+
+mitemtext::~mitemtext()
+{
+    DELETEA(text);
+    DELETEA(action);
+    DELETEA(hoveraction);
+    DELETEA(desc);
+}
+
+/*
+* ==========
+*
+* ==========
+*/
+mitemtextvar::mitemtextvar(gmenu *parent, const char *evalp, char *action, char *hoveraction)
+    : mitemmanual(parent, dtext, action, hoveraction, NULL, NULL)
+{
+    dtext[0] = '\0';
+    textexp = evalp;
+}
+
+mitemtextvar::~mitemtextvar()
+{
+    DELETEA(textexp);
+    DELETEA(action);
+    DELETEA(hoveraction);
+}
+
+void mitemtextvar::init()
+{
+    char *r = executeret(textexp);
+    copystring(dtext, r ? r : "");
+    if(r) delete[] r;
+}
+
+/*
+* ==========
+*
+* ==========
+*/
 VARP(hidebigmenuimages, 0, 0, 1);
 
-struct mitemimagemanual : mitemmanual
+mitemimagemanual::mitemimagemanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc)
+    : mitemmanual(parent, text, action, hoveraction, bgcolor, desc), filename(filename)
 {
-    const char *filename;
-    Texture *image;
-    font *altfont;
+    image = filename ? g_TextureMgr.load(filename, 3) : NULL;
+    altfont = altfontname ? getfont(altfontname) : NULL;
+}
 
-    mitemimagemanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, hoveraction, bgcolor, desc), filename(filename)
-    {
-        image = filename ? g_TextureMgr.load(filename, 3) : NULL;
-        altfont = altfontname ? getfont(altfontname) : NULL;
-    }
-    virtual ~mitemimagemanual() {}
-    virtual int width()
-    {
-        if(image && *text != '\t') return (FONTH*image->getWidth())/image->getHeight() + FONTH/2 + mitemmanual::width();
-        return mitemmanual::width();
-    }
-    virtual void render(int x, int y, int w)
-    {
-        mitem::render(x, y, w);
-        if(image || altfont)
-        {
-            int xs = 0;
-            if(image)
-            {
-                glBindTexture(GL_TEXTURE_2D, image->getId());
-                glDisable(GL_BLEND);
-                glColor3f(1, 1, 1);
-                xs = (FONTH*image->getWidth())/image->getHeight();
-                glBegin(GL_TRIANGLE_STRIP);
-                glTexCoord2f(0, 0); glVertex2f(x,    y);
-                glTexCoord2f(1, 0); glVertex2f(x+xs, y);
-                glTexCoord2f(0, 1); glVertex2f(x,    y+FONTH);
-                glTexCoord2f(1, 1); glVertex2f(x+xs, y+FONTH);
-                glEnd();
-                xtraverts += 4;
-                glEnable(GL_BLEND);
-            }
-            draw_text(text, !image || *text == '\t' ? x : x+xs + FONTH/2, y);
-            if(altfont && strchr(text, '\a'))
-            {
-                char *r = newstring(text), *re, *l = r;
-                while((re = strchr(l, '\a')) && re[1])
-                {
-                    *re = '\0';
-                    x += text_width(l);
-                    l = re + 2;
-                    pushfont(altfont->name);
-                    draw_textf("%c", x, y, re[1]);
-                    popfont();
-                }
-                delete[] r;
-            }
-            if(image && isselection() && !hidebigmenuimages && image->getHeight() > FONTH)
-            {
-                w += FONTH;
-                int xs = (2 * VIRTW - w) / 5, ys = (xs * image->getHeight()) / image->getWidth();
-                x = (6 * VIRTW + w - 2 * xs) / 4; y = VIRTH - ys / 2;
-                blendbox(x - FONTH, y - FONTH, x + xs + FONTH, y + ys + FONTH, false);
-                glBindTexture(GL_TEXTURE_2D, image->getId());               // I just copy&pasted this...
-                glDisable(GL_BLEND);
-                glColor3f(1, 1, 1);
-                glBegin(GL_TRIANGLE_STRIP);
-                glTexCoord2f(0, 0); glVertex2f(x,    y);
-                glTexCoord2f(1, 0); glVertex2f(x+xs, y);
-                glTexCoord2f(0, 1); glVertex2f(x,    y+ys);
-                glTexCoord2f(1, 1); glVertex2f(x+xs, y+ys);
-                glEnd();
-                xtraverts += 4;
-                glEnable(GL_BLEND);
-            }
-        }
-        else mitemmanual::render(x, y, w);
-    }
-};
+mitemimagemanual::~mitemimagemanual() {}
 
-struct mitemimage : mitemimagemanual
+int mitemimagemanual::width()
 {
-    mitemimage(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemimagemanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
-    virtual ~mitemimage()
-    {
-        DELETEA(filename);
-        DELETEA(text);
-        DELETEA(action);
-        DELETEA(hoveraction);
-        DELETEA(desc);
-    }
-};
-VARP(maploaditemlength, 0, 46, 255);
-struct mitemmaploadmanual : mitemmanual
-{
-    const char *filename;
-    string maptitle;
-    string mapstats;
-    Texture *image;
+    if(image && *text != '\t') return (FONTH*image->getWidth())/image->getHeight() + FONTH/2 + mitemmanual::width();
+    return mitemmanual::width();
+}
 
-    mitemmaploadmanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmanual(parent, text, action, NULL,        NULL,    NULL), filename(filename)
+void mitemimagemanual::render(int x, int y, int w)
+{
+    MenuOption::render(x, y, w);
+    if(image || altfont)
     {
-        image = NULL;
-        copystring(maptitle, filename ? filename : "-n/a-");
-        if(filename)
-        {
-            // see worldio.cpp:setnames()
-            string pakname, mapname, cgzpath;
-            const char *slash = strpbrk(filename, "/\\");
-            if(slash)
-            {
-                copystring(pakname, filename, slash-filename+1);
-                copystring(mapname, slash+1);
-            }
-            else
-            {
-                copystring(pakname, "maps");
-                copystring(mapname, filename);
-            }
-            formatstring(cgzpath)("packages/%s", pakname);
-            char *d = getfiledesc(cgzpath, mapname, "cgz");
-            if( d ) { formatstring(maptitle)("%s", d[0] ? d : "-n/a-"); }
-            else
-            {
-                copystring(pakname, "maps/official");
-                formatstring(cgzpath)("packages/%s", pakname);
-                char *d = getfiledesc("packages/maps/official", mapname, "cgz");
-                if( d ) { formatstring(maptitle)("%s", d[0] ? d : "-n/a-"); }
-                else formatstring(maptitle)("-n/a-:%s", mapname);
-            }
-            defformatstring(p2p)("%s/preview/%s.jpg", cgzpath, mapname);
-            silent_texture_load = true;
-            image = g_TextureMgr.load(p2p, 3);
-            if(image==notexture) image = g_TextureMgr.load("packages/misc/nopreview.jpg", 3);
-            silent_texture_load = false;
-        }
-        else { formatstring(maptitle)("-n/a-:%s", filename); image = g_TextureMgr.load("packages/misc/nopreview.png", 3); }
-        copystring(mapstats, "");
-    }
-    virtual ~mitemmaploadmanual() {}
-    virtual int width()
-    {
-        if(image && *text != '\t') return (FONTH*image->getWidth())/image->getHeight() + FONTH/2 + mitemmanual::width();
-        return mitemmanual::width();
-    }
-    virtual void render(int x, int y, int w)
-    {
-        mitem::render(x, y, w);
+        int xs = 0;
         if(image)
         {
-            //int xs = 0;
-            draw_text(text, x, y); // !image || *text == '\t' ? x : x+xs + FONTH/2
-            if(image && isselection() && !hidebigmenuimages && image->getHeight() > FONTH)
+            glBindTexture(GL_TEXTURE_2D, image->getId());
+            glDisable(GL_BLEND);
+            glColor3f(1, 1, 1);
+            xs = (FONTH*image->getWidth())/image->getHeight();
+            glBegin(GL_TRIANGLE_STRIP);
+            glTexCoord2f(0, 0); glVertex2f(x,    y);
+            glTexCoord2f(1, 0); glVertex2f(x+xs, y);
+            glTexCoord2f(0, 1); glVertex2f(x,    y+FONTH);
+            glTexCoord2f(1, 1); glVertex2f(x+xs, y+FONTH);
+            glEnd();
+            xtraverts += 4;
+            glEnable(GL_BLEND);
+        }
+        draw_text(text, !image || *text == '\t' ? x : x+xs + FONTH/2, y);
+        if(altfont && strchr(text, '\a'))
+        {
+            char *r = newstring(text), *re, *l = r;
+            while((re = strchr(l, '\a')) && re[1])
             {
-                w += FONTH;
-                int xs = (2 * VIRTW - w) / 5, ys = (xs * image->getHeight()) / image->getWidth();
-                x = (6 * VIRTW + w - 2 * xs) / 4; y = VIRTH - ys / 2;
+                *re = '\0';
+                x += text_width(l);
+                l = re + 2;
+                pushfont(altfont->name);
+                draw_textf("%c", x, y, re[1]);
+                popfont();
+            }
+            delete[] r;
+        }
+        if(image && isselection() && !hidebigmenuimages && image->getHeight() > FONTH)
+        {
+            w += FONTH;
+            int xs = (2 * VIRTW - w) / 5, ys = (xs * image->getHeight()) / image->getWidth();
+            x = (6 * VIRTW + w - 2 * xs) / 4; y = VIRTH - ys / 2;
+            blendbox(x - FONTH, y - FONTH, x + xs + FONTH, y + ys + FONTH, false);
+            glBindTexture(GL_TEXTURE_2D, image->getId());               // I just copy&pasted this...
+            glDisable(GL_BLEND);
+            glColor3f(1, 1, 1);
+            glBegin(GL_TRIANGLE_STRIP);
+            glTexCoord2f(0, 0); glVertex2f(x,    y);
+            glTexCoord2f(1, 0); glVertex2f(x+xs, y);
+            glTexCoord2f(0, 1); glVertex2f(x,    y+ys);
+            glTexCoord2f(1, 1); glVertex2f(x+xs, y+ys);
+            glEnd();
+            xtraverts += 4;
+            glEnable(GL_BLEND);
+        }
+    }
+    else mitemmanual::render(x, y, w);
+}
 
-                blendbox(x - FONTH, y - FONTH, x + xs + FONTH, y + ys + FONTH, false);
-                glBindTexture(GL_TEXTURE_2D, image->getId());               // I just copy&pasted this...
-                glDisable(GL_BLEND);
-                glColor3f(1, 1, 1);
-                glBegin(GL_TRIANGLE_STRIP);
-                glTexCoord2f(0, 0); glVertex2f(x,    y);
-                glTexCoord2f(1, 0); glVertex2f(x+xs, y);
-                glTexCoord2f(0, 1); glVertex2f(x,    y+ys);
-                glTexCoord2f(1, 1); glVertex2f(x+xs, y+ys);
-                glEnd();
-                xtraverts += 4;
-                glEnable(GL_BLEND);
-                if(maptitle[0]) // 2011feb09:ft: TODO - this would be better as bottom line in the menu, just need to ensure it doesn't make the menu change width all the time!
+/*
+* ==========
+*
+* ==========
+*/
+mitemimage::mitemimage(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc)
+    : mitemimagemanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc)
+{
+
+}
+
+mitemimage::~mitemimage()
+{
+    DELETEA(filename);
+    DELETEA(text);
+    DELETEA(action);
+    DELETEA(hoveraction);
+    DELETEA(desc);
+}
+
+/*
+* ==========
+*
+* ==========
+*/
+VARP(maploaditemlength, 0, 46, 255);
+
+mitemmaploadmanual::mitemmaploadmanual(gmenu *parent, const char *filename, const char *altfontname, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc) 
+    : mitemmanual(parent, text, action, NULL, NULL, NULL), filename(filename)
+{
+    image = NULL;
+    copystring(maptitle, filename ? filename : "-n/a-");
+    if(filename)
+    {
+        // see worldio.cpp:setnames()
+        string pakname, mapname, cgzpath;
+        const char *slash = strpbrk(filename, "/\\");
+        if(slash)
+        {
+            copystring(pakname, filename, slash-filename+1);
+            copystring(mapname, slash+1);
+        }
+        else
+        {
+            copystring(pakname, "maps");
+            copystring(mapname, filename);
+        }
+        formatstring(cgzpath)("packages/%s", pakname);
+        char *d = getfiledesc(cgzpath, mapname, "cgz");
+        if( d ) { formatstring(maptitle)("%s", d[0] ? d : "-n/a-"); }
+        else
+        {
+            copystring(pakname, "maps/official");
+            formatstring(cgzpath)("packages/%s", pakname);
+            char *d = getfiledesc("packages/maps/official", mapname, "cgz");
+            if( d ) { formatstring(maptitle)("%s", d[0] ? d : "-n/a-"); }
+            else formatstring(maptitle)("-n/a-:%s", mapname);
+        }
+        defformatstring(p2p)("%s/preview/%s.jpg", cgzpath, mapname);
+        silent_texture_load = true;
+        image = g_TextureMgr.load(p2p, 3);
+        if(image==notexture) image = g_TextureMgr.load("packages/misc/nopreview.jpg", 3);
+        silent_texture_load = false;
+    }
+    else { formatstring(maptitle)("-n/a-:%s", filename); image = g_TextureMgr.load("packages/misc/nopreview.png", 3); }
+    copystring(mapstats, "");
+}
+
+mitemmaploadmanual::~mitemmaploadmanual()
+{
+
+}
+
+int mitemmaploadmanual::width()
+{
+    if(image && *text != '\t') return (FONTH*image->getWidth())/image->getHeight() + FONTH/2 + mitemmanual::width();
+    return mitemmanual::width();
+}
+
+void mitemmaploadmanual::render(int x, int y, int w)
+{
+    MenuOption::render(x, y, w);
+    if(image)
+    {
+        //int xs = 0;
+        draw_text(text, x, y); // !image || *text == '\t' ? x : x+xs + FONTH/2
+        if(image && isselection() && !hidebigmenuimages && image->getHeight() > FONTH)
+        {
+            w += FONTH;
+            int xs = (2 * VIRTW - w) / 5, ys = (xs * image->getHeight()) / image->getWidth();
+            x = (6 * VIRTW + w - 2 * xs) / 4; y = VIRTH - ys / 2;
+
+            blendbox(x - FONTH, y - FONTH, x + xs + FONTH, y + ys + FONTH, false);
+            glBindTexture(GL_TEXTURE_2D, image->getId());               // I just copy&pasted this...
+            glDisable(GL_BLEND);
+            glColor3f(1, 1, 1);
+            glBegin(GL_TRIANGLE_STRIP);
+            glTexCoord2f(0, 0); glVertex2f(x,    y);
+            glTexCoord2f(1, 0); glVertex2f(x+xs, y);
+            glTexCoord2f(0, 1); glVertex2f(x,    y+ys);
+            glTexCoord2f(1, 1); glVertex2f(x+xs, y+ys);
+            glEnd();
+            xtraverts += 4;
+            glEnable(GL_BLEND);
+            if(maptitle[0]) // 2011feb09:ft: TODO - this would be better as bottom line in the menu, just need to ensure it doesn't make the menu change width all the time!
+            {
+                int mlil = maploaditemlength;
+                string showt;
+                string restt;
+                restt[0] = '\0';
+                filtertext(showt, maptitle, 1);
+                if(mlil && mlil != 255) // 0 && 255 are 'off'
                 {
-                    int mlil = maploaditemlength;
-                    string showt;
-                    string restt;
-                    restt[0] = '\0';
-                    filtertext(showt, maptitle, 1);
-                    if(mlil && mlil != 255) // 0 && 255 are 'off'
+                    int tl = strlen(showt);
+                    if(tl>mlil)
                     {
-                        int tl = strlen(showt);
-                        if(tl>mlil)
-                        {
-                            int cr = 0;
-                            int mr = min(max(0, tl-mlil), mlil);
-                            for(cr=0;cr<mr;cr++) { restt[cr] = showt[cr+mlil]; }
-                            if(cr>0) { restt[cr+1] = '\0'; showt[mlil] = '\0'; }
-                        }
+                        int cr = 0;
+                        int mr = min(max(0, tl-mlil), mlil);
+                        for(cr=0;cr<mr;cr++) { restt[cr] = showt[cr+mlil]; }
+                        if(cr>0) { restt[cr+1] = '\0'; showt[mlil] = '\0'; }
                     }
-                    draw_text(showt, 1*FONTH/2, VIRTH - FONTH/2);
-                    draw_text(restt, 3*FONTH/2, VIRTH + FONTH/2);
                 }
-                //if(mapstats[0]) draw_text(mapstats, x, y+ys+5*FONTH/2);
+                draw_text(showt, 1*FONTH/2, VIRTH - FONTH/2);
+                draw_text(restt, 3*FONTH/2, VIRTH + FONTH/2);
             }
+            //if(mapstats[0]) draw_text(mapstats, x, y+ys+5*FONTH/2);
         }
-        else mitemmanual::render(x, y, w);
     }
-};
+    else mitemmanual::render(x, y, w);
+}
 
-struct mitemmapload : mitemmaploadmanual
+/*
+* ==========
+*
+* ==========
+*/
+mitemmapload::mitemmapload(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc)
+    : mitemmaploadmanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc)
 {
-    mitemmapload(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmaploadmanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
-//  mitemimage  (gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemimagemanual  (parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
-//  mitemmapload(gmenu *parent, const char *filename, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc = NULL) : mitemmaploadmanual(parent, filename, NULL, text, action, hoveraction, bgcolor, desc) {}
-//  mitemmanual (gmenu *parent, char *text, char *action, char *hoveraction, Vector4* bgcolor, const char *desc) : mitem(parent, bgcolor), text(text), action(action), hoveraction(hoveraction), desc(desc) {}
+    
+}
 
-    virtual ~mitemmapload()
-    {
-        DELETEA(filename);
-        //DELETEA(maptitle);
-        //DELETEA(mapstats);
-        DELETEA(text);
-        DELETEA(action);
-    }
-};
-
-// text input item
-
-struct mitemtextinput : mitemtext
+mitemmapload::~mitemmapload()
 {
-    textinputbuffer input;
-    char *defaultvalueexp;
-    bool modified, hideinput;
+    DELETEA(filename);
+    //DELETEA(maptitle);
+    //DELETEA(mapstats);
+    DELETEA(text);
+    DELETEA(action);
+}
 
-    mitemtextinput(gmenu *parent, char *text, char *value, char *action, char *hoveraction, Vector4* bgcolor, int maxchars, int maskinput) : mitemtext(parent, text, action, hoveraction, bgcolor), defaultvalueexp(value), modified(false), hideinput(false)
+/*
+* ==========
+*
+* ==========
+*/
+mitemtextinput::mitemtextinput(gmenu *parent, char *text, char *value, char *action, char *hoveraction, Vector4* bgcolor, int maxchars, int maskinput)
+    : mitemtext(parent, text, action, hoveraction, bgcolor), defaultvalueexp(value), modified(false), hideinput(false)
+{
+    copystring(input.buf, value);
+    input.max = maxchars>0 ? maxchars : 15;
+    if(maskinput != NULL)
     {
-        copystring(input.buf, value);
-        input.max = maxchars>0 ? maxchars : 15;
-        if(maskinput != NULL)
+        hideinput = (maskinput != 0);
+    }
+}
+
+int mitemtextinput::width()
+{
+    int labelw = text_width(text);
+    int maxw = min(input.max, 15)*text_width("w"); // w is broadest, not a - but limit to 15*w
+    return labelw + maxw;
+}
+
+void mitemtextinput::render(int x, int y, int w)
+{
+    bool selection = isselection();
+    int tw = max(VIRTW/4, 15*text_width("w"));
+    if(selection) renderbg(x+w-tw, y-FONTH/6, tw, NULL);
+    draw_text(text, x, y);
+    int cibl = (int)strlen(input.buf); // current input-buffer length
+    int iboff = input.pos > 14 ? (input.pos < cibl ? input.pos - 14 : cibl - 14) : input.pos==-1 ? (cibl > 14 ? cibl - 14 : 0) : 0; // input-buffer offset
+    string showinput; int sc = 14;
+    while(iboff > 0)
+    {
+        copystring(showinput, input.buf + iboff - 1, sc + 2);
+        if(text_width(showinput) > 15 * text_width("w")) break;
+        iboff--; sc++;
+    }
+    while(iboff + sc < cibl)
+    {
+        copystring(showinput, input.buf + iboff, sc + 2);
+        if(text_width(showinput) > 15 * text_width("w")) break;
+        sc++;
+    }
+    copystring(showinput, input.buf + iboff, sc + 1);
+    
+    char *masked;
+    if(hideinput) // "mask" user input with asterisks, use for menuitemtextinputs that take passwords // TODO: better masking code?
+    {
+        masked = newstring(showinput);
+        for(unsigned int i = 0; i < strlen(masked); i++)
         {
-            hideinput = (maskinput != 0);
+            masked[i] = '*';
         }
     }
+    
+    draw_text(hideinput ? masked : showinput, x+w-tw, y, 255, 255, 255, 255, selection ? (input.pos>=0 ? (input.pos > sc ? sc : input.pos) : cibl) : -1);
+}
 
-    virtual int width()
+void mitemtextinput::focus(bool on)
+{
+    if(on && hoveraction) execute(hoveraction);
+    
+    // SDL_EnableUNICODE(on);
+    if(!strlen(input.buf)) setdefaultvalue();
+    if(action && !on && modified)
     {
-        int labelw = text_width(text);
-        int maxw = min(input.max, 15)*text_width("w"); // w is broadest, not a - but limit to 15*w
-        return labelw + maxw;
-    }
-
-    virtual void render(int x, int y, int w)
-    {
-        bool selection = isselection();
-        int tw = max(VIRTW/4, 15*text_width("w"));
-        if(selection) renderbg(x+w-tw, y-FONTH/6, tw, NULL);
-        draw_text(text, x, y);
-        int cibl = (int)strlen(input.buf); // current input-buffer length
-        int iboff = input.pos > 14 ? (input.pos < cibl ? input.pos - 14 : cibl - 14) : input.pos==-1 ? (cibl > 14 ? cibl - 14 : 0) : 0; // input-buffer offset
-        string showinput; int sc = 14;
-        while(iboff > 0)
-        {
-            copystring(showinput, input.buf + iboff - 1, sc + 2);
-            if(text_width(showinput) > 15 * text_width("w")) break;
-            iboff--; sc++;
-        }
-        while(iboff + sc < cibl)
-        {
-            copystring(showinput, input.buf + iboff, sc + 2);
-            if(text_width(showinput) > 15 * text_width("w")) break;
-            sc++;
-        }
-        copystring(showinput, input.buf + iboff, sc + 1);
-        
-        char *masked;
-        if(hideinput) // "mask" user input with asterisks, use for menuitemtextinputs that take passwords // TODO: better masking code?
-        {
-            masked = newstring(showinput);
-            for(unsigned int i = 0; i < strlen(masked); i++)
-            {
-                masked[i] = '*';
-            }
-        }
-        
-        draw_text(hideinput ? masked : showinput, x+w-tw, y, 255, 255, 255, 255, selection ? (input.pos>=0 ? (input.pos > sc ? sc : input.pos) : cibl) : -1);
-    }
-
-    virtual void focus(bool on)
-    {
-        if(on && hoveraction) execute(hoveraction);
-        
-        SDL_EnableUNICODE(on);
-        if(!strlen(input.buf)) setdefaultvalue();
-        if(action && !on && modified)
-        {
-            modified = false;
-            push("arg1", input.buf);
-            execute(action);
-            pop("arg1");
-        }
-    }
-
-    virtual void key(int code, bool isdown, int unicode)
-    {
-        if(input.key(code, isdown, unicode)) modified = true;
-    }
-
-    virtual void init()
-    {
-        setdefaultvalue();
         modified = false;
+        push("arg1", input.buf);
+        execute(action);
+        pop("arg1");
     }
+}
 
-    virtual void select() { }
+void mitemtextinput::key(int code, bool isdown, int unicode)
+{
+    if(input.key(code, isdown, unicode)) modified = true;
+}
 
-    void setdefaultvalue()
-    {
-        const char *p = defaultvalueexp;
-        char *r = executeret(p);
-        copystring(input.buf, r ? r : "");
-        if(r) delete[] r;
-    }
-};
+void mitemtextinput::init()
+{
+    setdefaultvalue();
+    modified = false;
+}
 
-// slider item
+void mitemtextinput::select() { }
+
+void mitemtextinput::setdefaultvalue()
+{
+    const char *p = defaultvalueexp;
+    char *r = executeret(p);
+    copystring(input.buf, r ? r : "");
+    if(r) delete[] r;
+}
+
+/*
+* ==========
+*
+* ==========
+*/
 VARP(wrapslider, 0, 0, 1);
 
-struct mitemslider : mitem
+mitemslider::mitemslider(gmenu *parent, char *text, int min_, int max_, int step, char *value, char *display, char *action, Vector4* bgcolor)
+    : MenuOption(parent, bgcolor, MenuOption::TYPE_SLIDER), min_(min_), max_(max_), step(step), value(min_), maxvaluewidth(0), text(text), valueexp(value), display(display), action(action)
 {
-    int min_, max_, step, value, maxvaluewidth;
-    char *text, *valueexp, *display, *action;
-    string curval;
-    static int sliderwidth;
+    if(sliderwidth==0) sliderwidth = max(VIRTW/4, 15*text_width("w"));  // match slider width with width of text input fields
+}
 
-    mitemslider(gmenu *parent, char *text, int min_, int max_, int step, char *value, char *display, char *action, Vector4* bgcolor) : mitem(parent, bgcolor, mitem::TYPE_SLIDER), min_(min_), max_(max_), step(step), value(min_), maxvaluewidth(0), text(text), valueexp(value), display(display), action(action)
-    {
-        if(sliderwidth==0) sliderwidth = max(VIRTW/4, 15*text_width("w"));  // match slider width with width of text input fields
+mitemslider::~mitemslider()
+{
+    DELETEA(text);
+    DELETEA(valueexp);
+    DELETEA(display);
+    DELETEA(action);
+}
+
+int mitemslider::width()
+{
+    return text_width(text) + sliderwidth + maxvaluewidth + 2 * FONTH;
+}
+
+void mitemslider::render(int x, int y, int w)
+{
+    bool sel = isselection();
+    int range = max_-min_;
+    int cval = value-min_;
+
+    int tw = text_width(text);
+    if(sel) renderbg(x+w-sliderwidth, y, sliderwidth, NULL);
+    draw_text(text, x, y);
+    draw_text(curval, x+tw, y);
+
+    blendbox(x+w-sliderwidth, y+FONTH/3, x+w, y+FONTH*2/3, false, -1, &gray);
+    int offset = (int)(cval/((float)range)*sliderwidth);
+    blendbox(x+w-sliderwidth+offset-FONTH/6, y, x+w-sliderwidth+offset+FONTH/6, y+FONTH, false, -1, sel ? &whitepulse : &white);
+}
+
+void mitemslider::key(int code, bool isdown, int unicode)
+{
+    if (code == SDLK_LEFT) {
+        slide(false);
     }
-
-    virtual ~mitemslider()
-    {
-        DELETEA(text);
-        DELETEA(valueexp);
-        DELETEA(display);
-        DELETEA(action);
+    else if (code == SDLK_RIGHT) {
+        slide(true);
     }
+}
 
-    virtual int width() { return text_width(text) + sliderwidth + maxvaluewidth + 2*FONTH; }
-
-    virtual void render(int x, int y, int w)
+void mitemslider::init()
+{
+    const char *p = valueexp;
+    char *v = executeret(p);
+    if(v)
     {
-        bool sel = isselection();
-        int range = max_-min_;
-        int cval = value-min_;
-
-        int tw = text_width(text);
-        if(sel) renderbg(x+w-sliderwidth, y, sliderwidth, NULL);
-        draw_text(text, x, y);
-        draw_text(curval, x+tw, y);
-
-        blendbox(x+w-sliderwidth, y+FONTH/3, x+w, y+FONTH*2/3, false, -1, &gray);
-        int offset = (int)(cval/((float)range)*sliderwidth);
-        blendbox(x+w-sliderwidth+offset-FONTH/6, y, x+w-sliderwidth+offset+FONTH/6, y+FONTH, false, -1, sel ? &whitepulse : &white);
+        value = min(max_, max(min_, atoi(v)));
+        delete[] v;
     }
+    displaycurvalue();
+    getmaxvaluewidth();
+}
 
-    virtual void key(int code, bool isdown, int unicode)
+void mitemslider::slide(bool right)
+{
+    value += right ? step : -step;
+    if (wrapslider)
     {
-        if(code == SDLK_LEFT) slide(false);
-        else if(code == SDLK_RIGHT) slide(true);
+        if (value > max_) value = min_;
+        if (value < min_) value = max_;
     }
-
-    virtual void init()
+    else value = min(max_, max(min_, value));
+    displaycurvalue();
+    if(action)
     {
-        const char *p = valueexp;
-        char *v = executeret(p);
-        if(v)
-        {
-            value = min(max_, max(min_, atoi(v)));
-            delete[] v;
-        }
+        string v;
+        itoa(v, value);
+        push("arg1", v);
+        execute(action);
+        pop("arg1");
+    }
+}
+
+void mitemslider::displaycurvalue()
+{
+    if(display) // extract display name from list
+    {
+        char *val = indexlist(display, value-min_);
+        copystring(curval, val);
+        delete[] val;
+    }
+    else itoa(curval, value); // display number only
+}
+
+void mitemslider::getmaxvaluewidth()
+{
+    int oldvalue = value;
+    maxvaluewidth = 0;
+    for(int v = min_; v <= max_; v++)
+    {
+        value = v;
         displaycurvalue();
-        getmaxvaluewidth();
+        maxvaluewidth = max(text_width(curval), maxvaluewidth);
     }
-
-    void slide(bool right)
-    {
-        value += right ? step : -step;
-        if (wrapslider)
-        {
-            if (value > max_) value = min_;
-            if (value < min_) value = max_;
-        }
-        else value = min(max_, max(min_, value));
-        displaycurvalue();
-        if(action)
-        {
-            string v;
-            itoa(v, value);
-            push("arg1", v);
-            execute(action);
-            pop("arg1");
-        }
-    }
-
-    void displaycurvalue()
-    {
-        if(display) // extract display name from list
-        {
-            char *val = indexlist(display, value-min_);
-            copystring(curval, val);
-            delete[] val;
-        }
-        else itoa(curval, value); // display number only
-    }
-
-    void getmaxvaluewidth()
-    {
-        int oldvalue = value;
-        maxvaluewidth = 0;
-        for(int v = min_; v <= max_; v++)
-        {
-            value = v;
-            displaycurvalue();
-            maxvaluewidth = max(text_width(curval), maxvaluewidth);
-        }
-        value = oldvalue;
-        displaycurvalue();
-    }
-};
+    value = oldvalue;
+    displaycurvalue();
+}
 
 int mitemslider::sliderwidth = 0;
 
-// key input item
-
-struct mitemkeyinput : mitem
+/*
+* ==========
+*
+* ==========
+*/
+mitemkeyinput::mitemkeyinput(gmenu *parent, char *text, char *bindcmd, Vector4* bgcolor)
+    : MenuOption(parent, bgcolor, MenuOption::TYPE_KEYINPUT), text(text), bindcmd(bindcmd), keyname(NULL), capture(false)
 {
-    char *text, *bindcmd;
-    const char *keyname;
-    static const char *unknown, *empty;
-    bool capture;
-
-    mitemkeyinput(gmenu *parent, char *text, char *bindcmd, Vector4* bgcolor) : mitem(parent, bgcolor, mitem::TYPE_KEYINPUT), text(text), bindcmd(bindcmd), keyname(NULL), capture(false) {};
-
-    ~mitemkeyinput()
-    {
-        DELETEA(text);
-        DELETEA(bindcmd);
-    }
-
-    virtual int width() { return text_width(text)+text_width(keyname ? keyname : " "); }
-
-    virtual void render(int x, int y, int w)
-    {
-        int tk = text_width(keyname ? keyname : " ");
-        static Vector4 capturec(0.4f, 0, 0);
-        if(isselection()) blendbox(x+w-tk-FONTH, y-FONTH/6, x+w+FONTH, y+FONTH+FONTH/6, false, -1, capture ? &capturec : NULL);
-        draw_text(text, x, y);
-        draw_text(keyname, x+w-tk, y);
-    }
-
-    virtual void init()
-    {
-        displaycurrentbind();
-        capture = false;
-    }
-
-    virtual void select()
-    {
-        capture = true;
-        keyname = empty;
-    }
-
-    virtual void key(int code, bool isdown, int unicode)
-    {
-        if(!capture || code < -5 || code > SDLK_MENU) return;
-        keym *km;
-        while((km = findbinda(bindcmd))) { bindkey(km, ""); } // clear existing binds to this cmd
-        if(bindc(code, bindcmd)) parent->init(); // re-init all bindings
-        else conoutf("\f3could not bind key");
-    }
-
-    void displaycurrentbind()
-    {
-        keym *km = findbinda(bindcmd);
-        keyname = km ? km->name : unknown;
-    }
+    
 };
+
+mitemkeyinput::~mitemkeyinput()
+{
+    DELETEA(text);
+    DELETEA(bindcmd);
+}
+
+int mitemkeyinput::width()
+{
+    return text_width(text)+text_width(keyname ? keyname : " ");
+}
+
+void mitemkeyinput::render(int x, int y, int w)
+{
+    int tk = text_width(keyname ? keyname : " ");
+    static Vector4 capturec(0.4f, 0, 0);
+    if(isselection()) blendbox(x+w-tk-FONTH, y-FONTH/6, x+w+FONTH, y+FONTH+FONTH/6, false, -1, capture ? &capturec : NULL);
+    draw_text(text, x, y);
+    draw_text(keyname, x+w-tk, y);
+}
+
+void mitemkeyinput::init()
+{
+    displaycurrentbind();
+    capture = false;
+}
+
+void mitemkeyinput::select()
+{
+    capture = true;
+    keyname = empty;
+}
+
+void mitemkeyinput::key(int code, bool isdown, int unicode)
+{
+    if(!capture || code < -5 || code > SDLK_MENU) return;
+    keym *km;
+    while((km = findbinda(bindcmd))) { bindkey(km, ""); } // clear existing binds to this cmd
+    if(bindc(code, bindcmd)) parent->init(); // re-init all bindings
+    else conoutf("\f3could not bind key");
+}
+
+void mitemkeyinput::displaycurrentbind()
+{
+    keym *km = findbinda(bindcmd);
+    keyname = km ? km->name : unknown;
+}
 
 const char *mitemkeyinput::unknown = "?";
 const char *mitemkeyinput::empty = " ";
 
-// checkbox menu item
-
-struct mitemcheckbox : mitem
+/*
+* ==========
+*
+* ==========
+*/
+mitemcheckbox::mitemcheckbox(gmenu *parent, char *text, char *value, char *action, Vector4* bgcolor) 
+    : MenuOption(parent, bgcolor, MenuOption::TYPE_CHECKBOX), text(text), valueexp(value), action(action), checked(false)
 {
-    char *text, *valueexp, *action;
-    bool checked;
 
-    mitemcheckbox(gmenu *parent, char *text, char *value, char *action, Vector4* bgcolor) : mitem(parent, bgcolor, mitem::TYPE_CHECKBOX), text(text), valueexp(value), action(action), checked(false) {};
-
-    ~mitemcheckbox()
-    {
-        DELETEA(text);
-        DELETEA(valueexp);
-        DELETEA(action);
-    }
-
-    virtual int width() { return text_width(text) + FONTH + FONTH/3; }
-
-    virtual void select()
-    {
-        checked = !checked;
-        if(action && action[0])
-        {
-            push("arg1", checked ? "1" : "0");
-            execute(action);
-            pop("arg1");
-        }
-    }
-
-    virtual void init()
-    {
-        const char *p = valueexp;
-        char *r = executeret(p);
-        checked = (r && atoi(r) > 0);
-        if(r) delete[] r;
-    }
-
-    virtual void render(int x, int y, int w)
-    {
-        bool sel = isselection();
-        const static int boxsize = FONTH;
-        draw_text(text, x, y);
-        if(isselection()) renderbg(x+w-boxsize, y, boxsize, NULL);
-        blendbox(x+w-boxsize, y, x+w, y+boxsize, false, -1, &gray);
-        if(checked)
-        {
-            int x1 = x+w-boxsize-FONTH/6, x2 = x+w+FONTH/6, y1 = y-FONTH/6, y2 = y+boxsize+FONTH/6;
-            line(x1, y1, x2, y2, sel ? &whitepulse : &white);
-            line(x2, y1, x1, y2, sel ? &whitepulse : &white);
-        }
-    }
 };
 
+mitemcheckbox::~mitemcheckbox()
+{
+    DELETEA(text);
+    DELETEA(valueexp);
+    DELETEA(action);
+}
 
+int mitemcheckbox::width()
+{
+    return text_width(text) + FONTH + FONTH / 3;
+}
+
+void mitemcheckbox::select()
+{
+    checked = !checked;
+    if(action && action[0])
+    {
+        push("arg1", checked ? "1" : "0");
+        execute(action);
+        pop("arg1");
+    }
+}
+
+void mitemcheckbox::init()
+{
+    const char *p = valueexp;
+    char *r = executeret(p);
+    checked = (r && atoi(r) > 0);
+    if(r) delete[] r;
+}
+
+void mitemcheckbox::render(int x, int y, int w)
+{
+    bool sel = isselection();
+    const static int boxsize = FONTH;
+    draw_text(text, x, y);
+    if(isselection()) renderbg(x+w-boxsize, y, boxsize, NULL);
+    blendbox(x+w-boxsize, y, x+w, y+boxsize, false, -1, &gray);
+    if(checked)
+    {
+        int x1 = x+w-boxsize-FONTH/6, x2 = x+w+FONTH/6, y1 = y-FONTH/6, y2 = y+boxsize+FONTH/6;
+        line(x1, y1, x2, y2, sel ? &whitepulse : &white);
+        line(x2, y1, x1, y2, sel ? &whitepulse : &white);
+    }
+}
+
+/*
+* ==========
+*
+* ==========
+*/
 // console iface
 
 void *addmenu(const char *name, const char *title, bool allowinput, void (__cdecl *refreshfunc)(void *, bool), bool (__cdecl *keyfunc)(void *, int, bool, int), bool hotkeys, bool forwardkeys)
@@ -1071,124 +1130,210 @@ COMMAND(menuitemkeyinput, "ss");
 COMMAND(menuitemcheckbox, "sss");
 COMMAND(menuselectionbgcolor, "ssss");
 
-static bool iskeypressed(int key)
+// static bool iskeypressed(int key)
+// {
+//     int numkeys = 0;
+//     Uint8* state = SDL_GetKeyState(&numkeys);
+//     return key < numkeys && state[key] != 0;
+// }
+
+// bool menukey(int code, bool isdown, int unicode, SDLMod mod)
+// {
+//     if(!curmenu) return false;
+//     int n = curmenu->items.length(), menusel = curmenu->menusel;
+//     if(isdown)
+//     {
+//         bool hasdesc = false;
+//         loopv(curmenu->items) if(curmenu->items[i]->getdesc()) { hasdesc = true; break;}
+//         //int pagesize = MAXMENU - (curmenu->header ? 2 : 0) - (curmenu->footer || hasdesc ? 2 : 0); // FIXME: footer-length
+//         int pagesize = MAXMENU - (curmenu->header ? 2 : 0) - (curmenu->footer ? (curmenu->footlen?(curmenu->footlen+1):2) : (hasdesc ? 2 : 0)); // FIXME: footer-length
+
+//         if(curmenu->items.inrange(menusel))
+//         {
+//             MenuOption* m = curmenu->items[menusel];
+//             if(m->type == MenuOption::TYPE_KEYINPUT && ((mitemkeyinput *)m)->capture && code != SDLK_ESCAPE)
+//             {
+//                 m->key(code, isdown, unicode);
+//                 return true;
+//             }
+//         }
+
+//         switch(code)
+//         {
+//             case SDLK_PAGEUP: menusel -= pagesize; break;
+//             case SDLK_PAGEDOWN:
+//                 if(menusel+pagesize>=n && menusel/pagesize!=(n-1)/pagesize) menusel = n-1;
+//                 else menusel += pagesize;
+//                 break;
+//             case SDLK_ESCAPE:
+//             case SDL_AC_BUTTON_RIGHT:
+//                 if(!curmenu->allowinput) return false;
+//                 menuset(menustack.empty() ? NULL : menustack.pop(), false);
+//                 return true;
+//                 break;
+//             case SDLK_UP:
+//             case SDL_AC_BUTTON_WHEELUP:
+//                 if(iskeypressed(SDLK_LCTRL)) return menukey(SDLK_LEFT, isdown, 0);
+//                 if(!curmenu->allowinput) return false;
+//                 menusel--;
+//                 break;
+//             case SDLK_DOWN:
+//             case SDL_AC_BUTTON_WHEELDOWN:
+//                 if(iskeypressed(SDLK_LCTRL)) return menukey(SDLK_RIGHT, isdown, 0);
+//                 if(!curmenu->allowinput) return false;
+//                 menusel++;
+//                 break;
+//             case SDLK_TAB:
+//                 if(!curmenu->allowinput) return false;
+//                 if(mod & KMOD_LSHIFT) menusel--;
+//                 else menusel++;
+//                 break;
+//
+//             case SDLK_PRINT:
+//                 curmenu->conprintmenu();
+//                 return true;
+//
+//             case SDLK_F12:
+//             {
+//                 // extern void screenshot(const char *imagepath);
+//                 // if(!curmenu->allowinput) return false;
+//                 // screenshot(NULL);
+//                 break;
+//             }
+//
+//             case SDLK_1:
+//             case SDLK_2:
+//             case SDLK_3:
+//             case SDLK_4:
+//             case SDLK_5:
+//             case SDLK_6:
+//             case SDLK_7:
+//             case SDLK_8:
+//             case SDLK_9:
+//                 if(curmenu->allowinput && curmenu->hotkeys)
+//                 {
+//                     int idx = code-SDLK_1;
+//                     if(curmenu->items.inrange(idx))
+//                     {
+//                         menuselect(curmenu, idx);
+//                         MenuOption& m = *curmenu->items[idx];
+//                         m.select();
+//                     }
+//                     return true;
+//                 }
+//             default:
+//             {
+//                 if(!curmenu->allowinput) return false;
+//                 if(curmenu->keyfunc && (*curmenu->keyfunc)(curmenu, code, isdown, unicode)) return true;
+//                 if(!curmenu->items.inrange(menusel)) return false;
+//                 MenuOption& m = *curmenu->items[menusel];
+//                 m.key(code, isdown, unicode);
+//                 return !curmenu->forwardkeys;
+//             }
+//         }
+
+//         if(!curmenu->hotkeys) menuselect(curmenu, menusel);
+//         return true;
+//     }
+//     else
+//     {
+//         if(!curmenu->allowinput || !curmenu->items.inrange(menusel)) return false;
+//         MenuOption& m = *curmenu->items[menusel];
+//         if(code==SDLK_RETURN || code==SDLK_SPACE || code==SDL_AC_BUTTON_LEFT || code==SDL_AC_BUTTON_MIDDLE)
+//         {
+//             m.select();
+//             if(m.getaction()!=NULL && !strcmp(m.getaction(), "-1")) return true; // don't playsound S_MENUENTER if menuitem action == -1 (null/blank/text only item) - Bukz 2013feb13
+//             audiomgr.playsound(S_MENUENTER, SP_HIGHEST);
+//             return true;
+//         }
+//         return false;
+//     }
+// }
+
+void HandleMenuInput(CInput* pInput)
 {
-    int numkeys = 0;
-    Uint8* state = SDL_GetKeyState(&numkeys);
-    return key < numkeys && state[key] != 0;
+    if (!pInput) {
+        return;
+    }
+
+    if (pInput->isKeyPressed(CKEY_ESCAPE)) {
+        if (curmenu) {
+            curmenu = nullptr;
+        }
+        else {
+            showmenu("main");
+        }
+    }
+    if (pInput->isKeyPressed(CKEY_BACKSPACE)) {
+        if (curmenu) {
+            if (lastmenu) {
+                curmenu = lastmenu;
+                lastmenu = nullptr;
+            }
+        }
+        // else {
+        //     showmenu("main");
+        // }
+    }
+
+    if (curmenu) {
+        int menusel = curmenu->menusel;
+
+        // scroller up
+        if (pInput->isWheelUp()) {
+            if(curmenu->allowinput) {
+                menusel--;
+            }
+            menuselect(curmenu, menusel);
+        }
+        if (pInput->isKeyPressed(CKEY_UP)) {
+            if(curmenu->allowinput) {
+                menusel--;
+            }
+            menuselect(curmenu, menusel);
+        }
+
+        // scroller down
+        if (pInput->isWheelDown()) {
+            if(curmenu->allowinput) {
+                menusel++;
+            }
+            menuselect(curmenu, menusel);
+        }
+        if (pInput->isKeyPressed(CKEY_DOWN)) {
+            if(curmenu->allowinput) {
+                menusel++;
+            }
+            menuselect(curmenu, menusel);
+        }
+
+        // option select
+        if (pInput->isButtonDown(SDL_BUTTON_LEFT)) {
+            // if(!curmenu->allowinput || !curmenu->items.inrange(menusel)) {
+            //     return;
+            // }
+            // mitem* opt = curmenu->items[menusel];
+            // opt->select();
+            // if (opt->getaction()!=NULL && !strcmp(opt->getaction(), "-1")) return; // don't playsound S_MENUENTER if menuitem action == -1 (null/blank/text only item) - Bukz 2013feb13
+            // audiomgr.playsound(S_MENUENTER, SP_HIGHEST);
+        }
+        if (pInput->isKeyPressed(CKEY_RETURN)) {
+            if(!curmenu->allowinput || !curmenu->items.inrange(menusel)) {
+                return;
+            }
+            MenuOption* opt = curmenu->items[menusel];
+            opt->select();
+            if (opt->getaction()!=NULL && !strcmp(opt->getaction(), "-1")) return; // don't playsound S_MENUENTER if menuitem action == -1 (null/blank/text only item) - Bukz 2013feb13
+            audiomgr.playsound(S_MENUENTER, SP_HIGHEST);
+        }
+
+        // menuselect(curmenu, menusel);
+    }
 }
 
-bool menukey(int code, bool isdown, int unicode, SDLMod mod)
+bool IsMenuOpen()
 {
-    if(!curmenu) return false;
-    int n = curmenu->items.length(), menusel = curmenu->menusel;
-    if(isdown)
-    {
-        bool hasdesc = false;
-        loopv(curmenu->items) if(curmenu->items[i]->getdesc()) { hasdesc = true; break;}
-        //int pagesize = MAXMENU - (curmenu->header ? 2 : 0) - (curmenu->footer || hasdesc ? 2 : 0); // FIXME: footer-length
-        int pagesize = MAXMENU - (curmenu->header ? 2 : 0) - (curmenu->footer ? (curmenu->footlen?(curmenu->footlen+1):2) : (hasdesc ? 2 : 0)); // FIXME: footer-length
-
-        if(curmenu->items.inrange(menusel))
-        {
-            mitem *m = curmenu->items[menusel];
-            if(m->type == mitem::TYPE_KEYINPUT && ((mitemkeyinput *)m)->capture && code != SDLK_ESCAPE)
-            {
-                m->key(code, isdown, unicode);
-                return true;
-            }
-        }
-
-        switch(code)
-        {
-            case SDLK_PAGEUP: menusel -= pagesize; break;
-            case SDLK_PAGEDOWN:
-                if(menusel+pagesize>=n && menusel/pagesize!=(n-1)/pagesize) menusel = n-1;
-                else menusel += pagesize;
-                break;
-            case SDLK_ESCAPE:
-            case SDL_AC_BUTTON_RIGHT:
-                if(!curmenu->allowinput) return false;
-                menuset(menustack.empty() ? NULL : menustack.pop(), false);
-                return true;
-                break;
-            case SDLK_UP:
-            case SDL_AC_BUTTON_WHEELUP:
-                if(iskeypressed(SDLK_LCTRL)) return menukey(SDLK_LEFT, isdown, 0);
-                if(!curmenu->allowinput) return false;
-                menusel--;
-                break;
-            case SDLK_DOWN:
-            case SDL_AC_BUTTON_WHEELDOWN:
-                if(iskeypressed(SDLK_LCTRL)) return menukey(SDLK_RIGHT, isdown, 0);
-                if(!curmenu->allowinput) return false;
-                menusel++;
-                break;
-            case SDLK_TAB:
-                if(!curmenu->allowinput) return false;
-                if(mod & KMOD_LSHIFT) menusel--;
-                else menusel++;
-                break;
-
-            case SDLK_PRINT:
-                curmenu->conprintmenu();
-                return true;
-
-            case SDLK_F12:
-            {
-                // extern void screenshot(const char *imagepath);
-                // if(!curmenu->allowinput) return false;
-                // screenshot(NULL);
-                break;
-            }
-
-            case SDLK_1:
-            case SDLK_2:
-            case SDLK_3:
-            case SDLK_4:
-            case SDLK_5:
-            case SDLK_6:
-            case SDLK_7:
-            case SDLK_8:
-            case SDLK_9:
-                if(curmenu->allowinput && curmenu->hotkeys)
-                {
-                    int idx = code-SDLK_1;
-                    if(curmenu->items.inrange(idx))
-                    {
-                        menuselect(curmenu, idx);
-                        mitem &m = *curmenu->items[idx];
-                        m.select();
-                    }
-                    return true;
-                }
-            default:
-            {
-                if(!curmenu->allowinput) return false;
-                if(curmenu->keyfunc && (*curmenu->keyfunc)(curmenu, code, isdown, unicode)) return true;
-                if(!curmenu->items.inrange(menusel)) return false;
-                mitem &m = *curmenu->items[menusel];
-                m.key(code, isdown, unicode);
-                return !curmenu->forwardkeys;
-            }
-        }
-
-        if(!curmenu->hotkeys) menuselect(curmenu, menusel);
-        return true;
-    }
-    else
-    {
-        if(!curmenu->allowinput || !curmenu->items.inrange(menusel)) return false;
-        mitem &m = *curmenu->items[menusel];
-        if(code==SDLK_RETURN || code==SDLK_SPACE || code==SDL_AC_BUTTON_LEFT || code==SDL_AC_BUTTON_MIDDLE)
-        {
-            m.select();
-            if(m.getaction()!=NULL && !strcmp(m.getaction(), "-1")) return true; // don't playsound S_MENUENTER if menuitem action == -1 (null/blank/text only item) - Bukz 2013feb13
-            audiomgr.playsound(S_MENUENTER, SP_HIGHEST);
-            return true;
-        }
-        return false;
-    }
+    return (curfont != nullptr) ? true : false;
 }
 
 void rendermenumdl()
@@ -1344,7 +1489,7 @@ void gmenu::render()
         offset = menusel - (menusel%pagesize),
         mdisp = min(items.length(), pagesize),
         cdisp = min(items.length()-offset, pagesize);
-    mitem::whitepulse.w = (sinf(lastmillis/200.0f)+1.0f)/2.0f;
+    MenuOption::whitepulse.w = (sinf(lastmillis/200.0f)+1.0f)/2.0f;
     int tw = text_width(t);
     if(tw>w) w = tw;
     if(header)

@@ -20,7 +20,7 @@ add_compile_options(
 # libs
 find_package(OpenGL REQUIRED)
 find_package(OpenAL REQUIRED)
-find_package(SDL REQUIRED)
+#find_package(SDL REQUIRED)
 # find_package(CURL REQUIRED)
 find_package(PkgConfig REQUIRED)
 
@@ -58,7 +58,7 @@ target_precompile_headers(native_client PRIVATE
 target_include_directories(native_client PRIVATE
     src
     src/engine
-    ${SDL_INCLUDE_DIR}
+    #${SDL_INCLUDE_DIR}
     ${OPENAL_INCLUDE_DIR}
     #${CURL_INCLUDE_DIRS}
     ${VORBIS_INCLUDE_DIRS}
@@ -76,6 +76,7 @@ target_link_libraries(native_client PRIVATE
     enet
     X11
     z
+    SDL2
 )
 
 ### server build (this is a very early build of the server, updates to come soooonnnnn)

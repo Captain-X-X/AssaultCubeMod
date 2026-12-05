@@ -6,6 +6,9 @@
 #include "engine/client/clientgame.h"
 #include "engine/client/Window.h"
 
+// server
+#include "engine/server/ServerBrowser.h"
+
 // renderer
 #include "engine/renderer/api/gl/VertexBuffer.h"
 #include "engine/renderer/api/gl/VertexArray.h"
@@ -78,7 +81,7 @@ int main(int argc, char **argv)
     winfo.iColourBits = colorbits;
     winfo.iDepthBits = depthbits;
     winfo.iFSAA = fsaa;
-    winfo.iSDLFlags = SDL_RESIZABLE;
+    winfo.iSDLFlags = SDL_WINDOW_RESIZABLE;
     winfo.iStencilBits = stencilbits;
     winfo.iVSync = vsync;
     winfo.title = "Cube: Assault Cube";
@@ -89,9 +92,7 @@ int main(int argc, char **argv)
 
     g_client.window.getWinEventHandler().registerRecver(&g_client.input);
 
-    screen = g_client.window.getSDLSurface();
-
-    // // new renderer testing
+    // new renderer testing
     const windowInfo_s& winfoRef = g_client.window.getWinInfo();
     Viewport vp;
     vp.x = 0;
@@ -109,11 +110,7 @@ int main(int argc, char **argv)
 
     g_MaterialMgr.createDefault();
 
-    initlog("video: misc");
-    g_client.input.keyRepeat(false);
-    SDL_ShowCursor(0);
-
-    initlog("renderer: gl 1");
+    initlog("renderer: gl");
     gl_checkextensions();
     gl_init(scr_w, scr_h, usedcolorbits, useddepthbits, usedfsaa);
 
@@ -149,7 +146,7 @@ int main(int argc, char **argv)
     audiomgr.initsound();
 
     initlog("cfg");
-    extern void *scoremenu, *servmenu, *searchmenu, *serverinfomenu, *kickmenu, *banmenu, *forceteammenu, *giveadminmenu, *docmenu, *applymenu;
+    extern void *scoremenu, *servmenu, *searchmenu, *serverinfomenu, *kickmenu, *banmenu, *forceteammenu, *giveadminmenu, *applymenu;
     scoremenu = addmenu("score", "columns", false, renderscores, NULL, false, true);
     servmenu = addmenu("server", NULL, true, refreshservers, serverskey);
     searchmenu = addmenu("search", NULL, true, refreshservers, serverskey);
@@ -158,7 +155,7 @@ int main(int argc, char **argv)
     banmenu = addmenu("ban player", NULL, true, refreshsopmenu);
     forceteammenu = addmenu("force team", NULL, true, refreshsopmenu);
     giveadminmenu = addmenu("give admin", NULL, true, refreshsopmenu);
-    docmenu = addmenu("reference", NULL, true, renderdocmenu);
+    // docmenu = addmenu("reference", NULL, true, renderdocmenu);
     applymenu = addmenu("apply", "apply changes now?", true, refreshapplymenu);
 
     exec("config/scontext.cfg");
@@ -210,10 +207,10 @@ int main(int argc, char **argv)
     preload_hudguns();
     preload_entmodels();
 
-    initlog("docs");
-    per_idents = false;
-    execfile("config/docs.cfg");
-    per_idents = true;
+    // initlog("docs");
+    // per_idents = false;
+    // execfile("config/docs.cfg");
+    // per_idents = true;
 
     initlog("localconnect");
     extern string clientmap;
@@ -228,10 +225,12 @@ int main(int argc, char **argv)
 
     initlog("mainloop");
 
-    inputgrab(grabinput = true);
+    // setup input
+    g_client.input.lockInput(true);
+    g_client.input.showCursor(false);
 
     inmainloop = true;
-    g_TextureMgr.m_mloutput = true;
+    // g_TextureMgr.m_mloutput = true;
     Material* pSpriteMaterial1 = g_MaterialMgr.getMaterial("white");
     Material mat0 = *pSpriteMaterial1;
 
@@ -242,7 +241,13 @@ int main(int argc, char **argv)
     HudTestSprite.addRect(30.0f, 30.0f, 60.0f, 60.0f, Vector4(0.0f, 0.0f, 1.0f, 1.0f));
     HudTestSprite.addTriangle(30.0f, 30.0f, 60.0f, 60.0f, Vector4(1.0f, 0.0f, 1.0f, 1.0f));
 
-    while (g_client.window.shouldClose()) {
+    // extern vector<keym> keyms;
+    // for (int i = 0; i < keyms.length(); i++) {
+    //     // printf("name: %s, code: %d, action = %s, action2 = %s\n", keyms[i].name, keyms[i].code, keyms[i].actions[0], keyms[i].actions[1]);
+    //     printf("name: %s, action1: %s, action3: %s\n", keyms[i].name, keyms[i].actions[0], keyms[i].actions[2]);
+    // }
+
+    while (!g_client.window.shouldClose()) {
         g_client.window.update();
 
         static int frames = 0;
@@ -292,7 +297,7 @@ int main(int argc, char **argv)
         computeraytable(camera1->o.x, camera1->o.y, dynfov());
 
         if (!minimized) {
-            gl_drawframe(screen->w, screen->h, fps < lowfps ? fps / lowfps : (fps > highfps ? fps / highfps : 1.0f), fps);
+            gl_drawframe(winfo.iWidth, winfo.iHeight, fps < lowfps ? fps / lowfps : (fps > highfps ? fps / highfps : 1.0f), fps);
         }
 
         render2d.begin();
