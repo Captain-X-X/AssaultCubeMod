@@ -51,7 +51,7 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime);
 void movebounceent(bounceent *p, int moveres, bool local);
 void entinmap(physent *d);
 void physicsframe();
-void mousemove(int dx, int dy);
+void MouseInput(int mdX, int mdY);
 void fixcamerarange(physent *cam = camera1);
 void updatecrouch(playerent *p, bool on);
 bool objcollide(physent *d, const Vector3& objpos, float objrad, float objheight);

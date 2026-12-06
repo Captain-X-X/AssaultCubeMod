@@ -406,7 +406,7 @@ void deathstate(playerent *pl)
     pl->spectatemode = SM_DEATHCAM;
     pl->respawnoffset = pl->lastpain = lastmillis;
     pl->move = pl->strafe = 0;
-    pl->pitch = pl->roll = 0;
+    pl->viewAngles.x = pl->viewAngles.z = 0;
     pl->attacking = false;
     pl->weaponsel->onownerdies();
 
@@ -514,8 +514,8 @@ void predictplayer(playerent *d, bool move)
 {
     d->origin = d->newpos;
     d->origin.z += d->eyeheight;
-    d->yaw = d->newyaw;
-    d->pitch = d->newpitch;
+    d->viewAngles.y = d->newyaw;
+    d->viewAngles.x = d->newpitch;
     if(move)
     {
         moveplayer(d, 1, false);
@@ -526,10 +526,10 @@ void predictplayer(playerent *d, bool move)
     if(k>0)
     {
         d->origin.add(vec(d->deltapos).mul(k));
-        d->yaw += d->deltayaw*k;
-        if(d->yaw<0) d->yaw += 360;
-        else if(d->yaw>=360) d->yaw -= 360;
-        d->pitch += d->deltapitch*k;
+        d->viewAngles.y += d->deltayaw*k;
+        if(d->viewAngles.y<0) d->viewAngles.y += 360;
+        else if(d->viewAngles.y>=360) d->viewAngles.y -= 360;
+        d->viewAngles.x += d->deltapitch*k;
     }
 }
 
@@ -718,9 +718,9 @@ void findplayerstart(playerent *d, bool mapcenter, int arenaspawn)
         d->origin.x = e->x;
         d->origin.y = e->y;
         d->origin.z = e->z;
-        d->yaw = e->attr1;
-        d->pitch = 0;
-        d->roll = 0;
+        d->viewAngles.y = e->attr1;
+        d->viewAngles.x = 0;
+        d->viewAngles.z = 0;
     }
     else
     {
@@ -1742,8 +1742,8 @@ void spectatemode(int mode)
                 if(f)
                 {
                     player1->origin = f->origin;
-                    player1->yaw = f->yaw;
-                    player1->pitch = 0.0f;
+                    player1->viewAngles.y = f->viewAngles.y;
+                    player1->viewAngles.x = 0.0f;
                     player1->resetinterp();
                 }
                 else entinmap(player1); // or drop 'em at a random place

@@ -65,10 +65,13 @@ void entity::transformtype(int gamemode)
 * ==========
 */
 physent::physent() 
-    : origin(Vector3(0.0f, 0.0f, 0.0f)), deltapos(0, 0, 0), newpos(0, 0, 0), yaw(270), pitch(0), roll(0), pitchvel(0), crouching(false), crouchedinair(false), 
+    : origin(Vector3(0.0f, 0.0f, 0.0f)), deltapos(0, 0, 0), newpos(0, 0, 0), /*yaw(270), pitch(0), roll(0),*/ pitchvel(0), crouching(false), crouchedinair(false), 
         trycrouch(false), cancollide(true), stuck(false), scoping(false), shoot(false), lastjump(0), lastjumpheight(0), lastsplash(0), state(CS_ALIVE), last_pos(0)
 {
     reset();
+    viewAngles.x = 0.0f;
+    viewAngles.y = 0.0f;
+    viewAngles.z = 0.0f;
 }
 physent::~physent()
 {
@@ -109,10 +112,10 @@ dynent::~dynent()
 }
 
 void dynent::stopmoving()
-    {
-        k_left = k_right = k_up = k_down = jumpnext = false;
-        move = strafe = 0;
-    }
+{
+    k_left = k_right = k_up = k_down = jumpnext = false;
+    move = strafe = 0;
+}
 
 void dynent::resetanim()
 {

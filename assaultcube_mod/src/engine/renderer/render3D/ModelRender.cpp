@@ -365,7 +365,7 @@ void ModelRender::renderModel(Model* pModel, int anim, int varseed, float speed,
     modelpitch = pitch;
 
     Model::matrixpos = 0;
-    Model::matrixstack[0].identity();
+    Model::matrixstack[0] = Matrix4::Identity();
     Model::matrixstack[0].translate(o);
     Model::matrixstack[0].rotate_around_z((yaw+180)*RAD);
     Model::matrixstack[0].rotate_around_y(-pitch*RAD);

@@ -186,6 +186,8 @@ private:
     CWindow*        m_pWindow;
     bool            m_inputLocked;
 
+    int             m_centerMousePosition[2];
+
     int getKeyFromKeyBindName(const std::string& name);
 
 public:

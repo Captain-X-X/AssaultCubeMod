@@ -5,6 +5,9 @@
 #include "render_hud.h"
 #include "render_cubes.h"
 // #include "render_model.h"
+
+// renderer 3d
+#include "render3D/Camera3D.h"
 #include "render3D/ModelRender.h"
 #include "render3D/ShadowRender.h"
 #include "Skybox.h"
@@ -41,6 +44,8 @@ extern int dynshadowdecay;
 extern int animationinterpolationtime;
 extern int numbatches;
 extern Model* loadingmodel;
+
+Camera3D g_Camera3D;
 
 #include "types/tristrip.h"
 #include "types/ModelCache.h"
@@ -378,7 +383,7 @@ void renderaboveheadicon(playerent *p)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_BLEND);
     glTranslatef(p->origin.x, p->origin.y, p->origin.z+p->aboveeye);
-    glRotatef(camera1->yaw-180, 0, 0, 1);
+    glRotatef(camera1->viewAngles.y-180, 0, 0, 1);
     glColor3f(1.0f, 0.0f, 0.0f);
     Texture* tex = g_TextureMgr.load("packages/misc/com.png");
     // if(!tex) {
@@ -474,7 +479,7 @@ void recomputecamera()
                 deathcam = *(physent *)player1;
                 deathcam.reset();
                 deathcam.type = ENT_CAMERA;
-                deathcam.roll = 0;
+                deathcam.viewAngles.z = 0;
                 deathcam.move = -1;
                 camera1 = &deathcam;
                 loopi(10) moveplayer(camera1, 10, true, 50);
@@ -490,8 +495,8 @@ void recomputecamera()
                 camera1->origin.x = mapdims[0] + mapdims[4]/2;
                 camera1->origin.y = mapdims[1] + mapdims[5]/2;
                 camera1->origin.z = mapdims[7] + 1;
-                camera1->pitch = -90;
-                camera1->yaw = 0;
+                camera1->viewAngles.x = -90;
+                camera1->viewAngles.y = 0;
 
                 disableraytable();
                 break;
@@ -518,7 +523,7 @@ void recomputecamera()
                     followcam = *(physent *)p;
                     followcam.type = ENT_CAMERA;
                     followcam.reset();
-                    followcam.roll = 0;
+                    followcam.viewAngles.x = 0;
                     followcam.move = -1;
                     lastplayer = p;
                     camera1 = &followcam;
@@ -527,8 +532,8 @@ void recomputecamera()
 
                 // move camera into the desired direction using physics to avoid getting stuck in map geometry
                 if(player1->spectatemode == SM_FOLLOW3RD) {
-                    followcam.vel.x = -(float)(cosf(RAD*(p->yaw-90)))*p->radius;
-                    followcam.vel.y = -(float)(sinf(RAD*(p->yaw-90)))*p->radius;
+                    followcam.vel.x = -(float)(cosf(RAD*(p->viewAngles.y-90)))*p->radius;
+                    followcam.vel.y = -(float)(sinf(RAD*(p->viewAngles.y-90)))*p->radius;
                     followcam.vel.z = p->eyeheight;
                 }
                 else {
@@ -538,7 +543,7 @@ void recomputecamera()
                     moveplayer(&followcam, 20, true, 5);
                 }
                 followcam.vel.x = followcam.vel.y = followcam.vel.z = 0.0f;
-                followcam.yaw = p->yaw;
+                followcam.viewAngles.y = p->viewAngles.y;
                 break;
             }
             default: {
@@ -556,15 +561,11 @@ void transplayer()
 {
     glLoadIdentity();
 
-    glRotatef(camera1->roll, 0, 0, 1);
-    glRotatef(camera1->pitch, -1, 0, 0);
-    glRotatef(camera1->yaw, 0, 1, 0);
-
-    // move from RH to Z-up LH quake style worldspace
-    glRotatef(-90, 1, 0, 0);
-    glScalef(1, -1, 1);
-
-    glTranslatef(-camera1->origin.x, -camera1->origin.y, -camera1->origin.z);
+    g_Camera3D.setViewAngles(camera1->viewAngles);
+    g_Camera3D.followPosition(camera1->origin);
+    // glMatrixMode(GL_MODELVIEW);
+    glLoadMatrixf(g_Camera3D.getViewMatrixRaw());
+    camera1->viewAngles = g_Camera3D.getViewAngles();
 }
 
 Matrix4 clipmatrix;
@@ -638,8 +639,18 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
 
     resetcubes();
 
-    render_world(camera1->origin.x, camera1->origin.y, refract ? camera1->origin.z : hf, changelod,
-            (int)camera1->yaw, (refract ? 1 : -1)*(int)camera1->pitch, dynfov(), fovy, size, size);
+    // save diff
+    float oldCameraZ = camera1->origin.z;    
+    camera1->origin.z = (refract ? camera1->origin.z : hf);    
+    
+    float oldCameraViewX = camera1->viewAngles.x;
+    camera1->viewAngles.x = (refract ? 1 : -1)*(int)camera1->viewAngles.x;
+    
+    render_world(camera1, changelod, dynfov(), fovy, size, size);
+    
+    // restore diff
+    camera1->origin.z = oldCameraZ;   
+    camera1->viewAngles.x = oldCameraViewX; 
 
     setupstrips();
 
@@ -665,8 +676,8 @@ void drawreflection(float hf, int w, int h, float changelod, bool refract)
 
     glPushMatrix();
     glLoadIdentity();
-    glRotatef(camera1->pitch, -1, 0, 0);
-    glRotatef(camera1->yaw,   0, 1, 0);
+    glRotatef(camera1->viewAngles.x, -1, 0, 0);
+    glRotatef(camera1->viewAngles.y,   0, 1, 0);
     glRotatef(90, 1, 0, 0);
     if (!refract) {
         glScalef(1, 1, -1);
@@ -741,14 +752,14 @@ bool minimap = false, minimapdirty = true;
 int minimaplastsize = 0;
 GLuint minimaptex = 0;
 
-vector<zone> zones;
+std::vector<zone> zones;
 
 void renderzones(float z)
 {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDisable(GL_TEXTURE_2D);
-    for (int i = 0; i < zones.length(); i++) {
+    for (size_t i = 0; i < zones.size(); i++) {
         glColor4f(((zones[i].color>>16)&0xFF)/255.0f, ((zones[i].color>>8)&0xFF)/255.0f, (zones[i].color&0xFF)/255.0f, 0.3f);
         glBegin(GL_QUADS);
         glVertex3f(zones[i].x1, zones[i].y1, z);
@@ -765,8 +776,8 @@ void clearminimap()
 {
     minimapdirty = true;
 }
-
 COMMAND(clearminimap, "");
+
 VARFP(minimapres, 7, 9, 10, clearminimap());
 void drawminimap(int w, int h)
 {
@@ -804,8 +815,8 @@ void drawminimap(int w, int h)
         gdim = ssize/2.0f;
     }
     camera1->origin.z = mapdims[7] + 1;
-    camera1->pitch = -90;
-    camera1->yaw = 0;
+    camera1->viewAngles.x = -90;
+    camera1->viewAngles.y = 0;
 
     //float orthd = 2 + gdim/2;
     //glViewport(2, 2, size-4, size-4); // !not wsize here
@@ -826,8 +837,8 @@ void drawminimap(int w, int h)
     glEnable(GL_TEXTURE_2D);
     transplayer();
     resetcubes();
-    render_world(camera1->origin.x, camera1->origin.y, camera1->origin.z, 1.0f,
-            (int)camera1->yaw, (int)camera1->pitch, 90.0f, 90.0f, size, size);
+    render_world(camera1, 1.0f, 90.0f, 90.0f, size, size);
+
     setupstrips();
     setuptmu(0, "T * P x 2");
     glDepthFunc(GL_ALWAYS);
@@ -878,17 +889,18 @@ void cleanupgl()
 
 void drawzone(int *x1, int *x2, int *y1, int *y2, int *color)
 {
-    zone &newzone = zones.add();
-    newzone.x1 = *x1; newzone.x2 = *x2;
-    newzone.y1 = *y1; newzone.y2 = *y2;
-    newzone.color = *color ? *color : 0x00FF00;
+    zone newZone;
+    newZone.x1 = *x1; newZone.x2 = *x2;
+    newZone.y1 = *y1; newZone.y2 = *y2;
+    newZone.color = *color ? *color : 0x00FF00;
+    zones.push_back(newZone);
     clearminimap();
 }
 COMMAND(drawzone, "iiiii");
 
 void resetzones()
 {
-    zones.shrink(0);
+    zones.clear();
 }
 COMMAND(resetzones, "");
 
@@ -897,7 +909,7 @@ int xtraverts;
 VARP(hudgun, 0, 1, 1);
 VARP(specthudgun, 0, 1, 1);
 
-void setperspective(float fovy, float aspect, float nearplane, float farplane)
+void SetPerspectiveMatrix(float fovy, float aspect, float nearplane, float farplane)
 {
     GLdouble ydist = nearplane * tan(fovy/2*RAD), xdist = ydist * aspect;
     if (player1->isspectating() && player1->spectatemode == SM_OVERVIEW) {
@@ -919,10 +931,10 @@ void sethudgunperspective(bool on)
     glLoadIdentity();
     if(on) {
         glScalef(1, 1, 0.5f); // fix hudugns colliding with map geometry
-        setperspective(75.0f, aspect, 0.3f, farplane); // y fov fixed at 75 degrees
+        SetPerspectiveMatrix(75.0f, aspect, 0.3f, farplane); // y fov fixed at 75 degrees
     }
     else {
-        setperspective(fovy, aspect, 0.15f, farplane);
+        SetPerspectiveMatrix(fovy, aspect, 0.15f, farplane);
     }
     glMatrixMode(GL_MODELVIEW);
 }
@@ -951,19 +963,19 @@ bool outsidemap(physent *pl)
 }
 
 float cursordepth = 0.9f;
-Matrix4 mvmatrix, projmatrix, mvpmatrix, invmvmatrix, invmvpmatrix;
-vec3_t worldpos, camdir, camup, camright;
+Matrix4 projmatrix, mvpmatrix, invmvmatrix, invmvpmatrix;
+vec3_t worldpos;//, camdir, camup, camright;
 
 void readmatrices()
 {
-    glGetFloatv(GL_MODELVIEW_MATRIX, mvmatrix.v);
+    // glGetFloatv(GL_MODELVIEW_MATRIX, mvmatrix.v);
     glGetFloatv(GL_PROJECTION_MATRIX, projmatrix.v);
-    camright = vec(mvmatrix[0], mvmatrix[4], mvmatrix[8]);
-    camup = vec(mvmatrix[1], mvmatrix[5], mvmatrix[9]);
-    camdir = vec(-mvmatrix[2], -mvmatrix[6], -mvmatrix[10]);
+    // camright = vec(mvmatrix[0], mvmatrix[4], mvmatrix[8]);
+    // camup = vec(mvmatrix[1], mvmatrix[5], mvmatrix[9]);
+    // camdir = vec(-mvmatrix[2], -mvmatrix[6], -mvmatrix[10]);
 
-    mvpmatrix.mul(projmatrix, mvmatrix);
-    invmvmatrix.invert(mvmatrix);
+    mvpmatrix.mul(projmatrix, g_Camera3D.getViewMatrix());
+    invmvmatrix.invert(g_Camera3D.getViewMatrix());
     invmvpmatrix.invert(mvpmatrix);
 }
 
@@ -1021,7 +1033,7 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
     }
 
     farplane = fog*5/2;
-    setperspective(fovy, aspect, 0.15f, farplane);
+    SetPerspectiveMatrix(fovy, aspect, 0.15f, farplane);
     glMatrixMode(GL_MODELVIEW);
 
     transplayer();
@@ -1043,16 +1055,15 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
 
     resetcubes();
 
-    render_world(camera1->origin.x, camera1->origin.y, camera1->origin.z, changelod,
-            (int)camera1->yaw, (int)camera1->pitch, dynfov(), fovy, w, h);
+    render_world(camera1, changelod, dynfov(), fovy, w, h);
 
     setupstrips();
 
     renderstripssky();
 
     glLoadIdentity();
-    glRotatef(camera1->pitch, -1, 0, 0);
-    glRotatef(camera1->yaw,   0, 1, 0);
+    glRotatef(camera1->viewAngles.x, -1, 0, 0);
+    glRotatef(camera1->viewAngles.y,   0, 1, 0);
     glRotatef(90, 1, 0, 0);
     glColor3f(1, 1, 1);
     glDisable(GL_FOG);
@@ -1233,15 +1244,15 @@ inline void renderhboxpart(playerent *d, vec top, vec bottom, vec up)
         glBegin(GL_LINE_LOOP);
         loopi(8)
         {
-            vec pos(camright);
-            pos.rotate(2*M_PI*i/8.0f, camdir).mul(HEADSIZE).add(d->head);
-            glVertex3fv(pos.v);
+            vec pos(g_Camera3D.getRight());
+            pos.rotate(2*M_PI*i/8.0f, g_Camera3D.getDirection()).mul(HEADSIZE).add(d->head);
+            glVertex3fv(&pos.x);
         }
         glEnd();
 
         glBegin(GL_LINES);
-        glVertex3fv(bottom.v);
-        glVertex3fv(d->head.v);
+        glVertex3fv(&bottom.x);
+        glVertex3fv(&d->head.x);
         glEnd();
     }
 
@@ -1254,7 +1265,7 @@ inline void renderhboxpart(playerent *d, vec top, vec bottom, vec up)
     {
         vec pos(spoke);
         pos.rotate(2*M_PI*i/8.0f, up).add(top);
-        glVertex3fv(pos.v);
+        glVertex3fv(&pos.x);
     }
     glEnd();
     glBegin(GL_LINE_LOOP);
@@ -1262,7 +1273,7 @@ inline void renderhboxpart(playerent *d, vec top, vec bottom, vec up)
     {
         vec pos(spoke);
         pos.rotate(2*M_PI*i/8.0f, up).add(bottom);
-        glVertex3fv(pos.v);
+        glVertex3fv(&pos.x);
     }
     glEnd();
     glBegin(GL_LINES);
@@ -1270,9 +1281,9 @@ inline void renderhboxpart(playerent *d, vec top, vec bottom, vec up)
     {
         vec pos(spoke);
         pos.rotate(2*M_PI*i/8.0f, up).add(bottom);
-        glVertex3fv(pos.v);
+        glVertex3fv(&pos.x);
         pos.sub(bottom).add(top);
-        glVertex3fv(pos.v);
+        glVertex3fv(&pos.x);
     }
     glEnd();
 }
@@ -1289,7 +1300,7 @@ void renderclient(playerent *d, const char *mdlname, const char *vwepname, int t
     {
         if(d==player1 && d->allowmove()) return;
         loopv(bounceents) if(bounceents[i]->bouncetype==BT_GIB && bounceents[i]->owner==d) return;
-        d->pitch = 0.1f;
+        d->viewAngles.x = 0.1f;
         anim = ANIM_DEATH;
         // varseed += d->lastpain;
         basetime = d->lastpain;
@@ -1338,7 +1349,7 @@ void renderclient(playerent *d, const char *mdlname, const char *vwepname, int t
         anim |= ANIM_TRANSLUCENT; // see through followed player
         if(stenciling) return;
     }
-    g_ModelRender.renderModel(mdlname, anim|ANIM_DYNALLOC, tex, 1.5f, o, d->yaw+90, d->pitch/4, speed, basetime, d, a);
+    g_ModelRender.renderModel(mdlname, anim|ANIM_DYNALLOC, tex, 1.5f, o, d->viewAngles.y+90, d->viewAngles.x/4, speed, basetime, d, a);
     if(!stenciling && !reflecting && !refracting)
     {
         if(isteam(player1->team, d->team)) renderaboveheadicon(d);

@@ -752,8 +752,8 @@ void SoundManager::updateaudio()
 
     // listener
     Vector3 o[2];
-    o[0].x = (float)(cosf(RAD*(camera1->yaw-90)));
-    o[0].y = (float)(sinf(RAD*(camera1->yaw-90)));
+    o[0].x = (float)(cosf(RAD*(camera1->viewAngles.y-90)));
+    o[0].y = (float)(sinf(RAD*(camera1->viewAngles.y-90)));
     o[0].z = 0.0f;
     o[1].x = o[1].y = 0.0f;
     o[1].z = -1.0f;

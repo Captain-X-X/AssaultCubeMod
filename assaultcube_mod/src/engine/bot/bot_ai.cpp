@@ -681,8 +681,8 @@ void CBot::ShootEnemy()
             // If the bot is using a sniper only shoot if crosshair is near the enemy
             if (WeaponInfoTable[m_pMyEnt->gunselect].eWeaponType == TYPE_SNIPER)
             {
-                float yawtoturn = fabs(WrapYZAngle(m_pMyEnt->yaw - m_pMyEnt->targetyaw));
-                float pitchtoturn = fabs(WrapYZAngle(m_pMyEnt->pitch - m_pMyEnt->targetpitch));
+                float yawtoturn = fabs(WrapYZAngle(m_pMyEnt->viewAngles.y - m_pMyEnt->targetyaw));
+                float pitchtoturn = fabs(WrapYZAngle(m_pMyEnt->viewAngles.x - m_pMyEnt->targetpitch));
 
                 if ((yawtoturn > 5) || (pitchtoturn > 15)) // UNDONE: Should be skill based
                     return;
@@ -853,7 +853,7 @@ void CBot::MainAI()
         AddDebugText("normal nav");
 
         // Make sure the bot looks straight forward and not up or down
-        m_pMyEnt->pitch = 0;
+        m_pMyEnt->viewAngles.x = 0;
 
         // if it is time to look for a waypoint AND if there are waypoints in this
         // level...
@@ -1314,7 +1314,7 @@ bool CBot::CheckStuck()
         if (!tr.collided)
         {
             // Bot can turn left, do so
-            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->yaw - 90);
+            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->viewAngles.y - 90);
             m_iStuckCheckDelay = m_iCheckEnvDelay = lastmillis + 500;
             return true;
         }
@@ -1331,7 +1331,7 @@ bool CBot::CheckStuck()
         if (!tr.collided)
         {
             // Bot can turn right, do so
-            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->yaw + 90);
+            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->viewAngles.y + 90);
             m_iStuckCheckDelay = m_iCheckEnvDelay = lastmillis + 500;
             return true;
         }
@@ -1348,7 +1348,7 @@ bool CBot::CheckStuck()
         if (!tr.collided)
         {
             // Bot can turn around, do so
-            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->yaw + 180);
+            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->viewAngles.y + 180);
             m_iStuckCheckDelay = m_iCheckEnvDelay = lastmillis + 500;
             return true;
         }
@@ -1359,7 +1359,7 @@ bool CBot::CheckStuck()
         if (RandomLong(0, 2) == 0)
             m_pMyEnt->jumpnext = true;
         else
-            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->yaw + RandomLong(60, 160));
+            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->viewAngles.y + RandomLong(60, 160));
         return true;
     }
 
@@ -1671,7 +1671,7 @@ void CBot::CheckFOV()
 
                     if (turn)
                     {
-                        m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->yaw + 180);
+                        m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->viewAngles.y + 180);
                         m_iCheckEnvDelay = m_iStrafeCheckDelay = lastmillis + RandomLong(750, 1500);
                         debugnav("Water or a fall in front");
                         return;
@@ -1710,7 +1710,7 @@ void CBot::CheckFOV()
         {
             // We're about to hit a corner, turn away
             debugnav("Corner");
-            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->yaw + RandomFloat(160.0f, 200.0f));
+            m_pMyEnt->targetyaw = WrapYZAngle(m_pMyEnt->viewAngles.y + RandomFloat(160.0f, 200.0f));
             m_iCheckEnvDelay = m_iStrafeCheckDelay = lastmillis + RandomLong(750, 1500);
             return;
         }

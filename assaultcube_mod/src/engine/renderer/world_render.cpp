@@ -3,6 +3,7 @@
 
 #include "pch.h"
 #include "world/World.h"
+#include "world/Entity.h"
 
 #include "world_render.h"
 #include "world_ocull.h"
@@ -273,11 +274,11 @@ void distlod(int &low, int &high, int angle, float widef)
 
 // does some out of date view frustrum optimisation that doesn't contribute much anymore
 
-void render_world(float vx, float vy, float vh, float changelod, int yaw, int pitch, float fov, float fovy, int w, int h)
+void render_world(physent* pCamera, float changelod, float fov, float fovy, int w, int h)
 {
     loopi(LARGEST_FACTOR) stats[i] = 0;
-    min_lod = minimap || (player1->isspectating() && player1->spectatemode == SM_OVERVIEW) ? MAX_LOD : MIN_LOD+abs(pitch)/12;
-    yaw = 360-yaw;
+    min_lod = minimap || (player1->isspectating() && player1->spectatemode == SM_OVERVIEW) ? MAX_LOD : MIN_LOD+abs((int)pCamera->viewAngles.x)/12;
+    int yaw = 360-pCamera->viewAngles.y;
     float widef = fov/75.0f;
     int cdist = abs(yaw%90-45);
     if(cdist<7)    // hack to avoid popup at high fovs at 45 yaw
@@ -309,10 +310,16 @@ void render_world(float vx, float vy, float vh, float changelod, int yaw, int pi
         lodtop = lod;
         distlod(lodright, lodleft, yaw<=45 ? yaw+45 : yaw-315, widef);
     }
-    render_floor = pitch<0.5f*fovy;
-    render_ceil  = -pitch<0.5f*fovy;
+    render_floor = pCamera->viewAngles.x<0.5f*fovy;
+    render_ceil  = -pCamera->viewAngles.x<0.5f*fovy;
 
-    render_seg_new(vx, vy, vh, MAX_MIP, 0, 0, ssize>>MAX_MIP, ssize>>MAX_MIP);
+    render_seg_new(
+        pCamera->origin.x, pCamera->origin.y, pCamera->origin.z,
+        MAX_MIP, 
+        0, 0, 
+        ssize>>MAX_MIP, 
+        ssize>>MAX_MIP
+    );
     mipstats(stats[0], stats[1], stats[2]);
 }
 

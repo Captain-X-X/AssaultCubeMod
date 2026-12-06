@@ -70,6 +70,12 @@ private:
     bool m_shouldExit;
     bool m_created;
 
+    unsigned int    m_iPrevTime;
+    unsigned int    m_iCrntTime;
+    float           m_fFrames;
+    float           m_fDeltaTime;
+    unsigned int    m_iFrameCount;
+
     bool createWindow(windowInfo_s& winfo);
 
 public:
@@ -92,6 +98,11 @@ public:
     SDL_Window* getSDLSurface();
     CWindowEventHandler& getWinEventHandler();
     const windowInfo_s& getWinInfo() const;
+
+    unsigned int getCurrTime();
+    unsigned int getPrevTime();
+    unsigned int getFrames() const;
+    float getFrameCount() const;
 
 };
 

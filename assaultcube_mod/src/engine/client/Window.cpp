@@ -177,6 +177,16 @@ void CWindow::update()
             return;
         } 
     }
+
+    // m_iCrntTime = SDL_GetTicks();
+
+    // SDL_Delay(16);
+    m_fDeltaTime = 0.16f;
+    if (m_iCrntTime > m_iPrevTime + 1000) {
+        m_iPrevTime = m_iCrntTime;
+        m_iFrameCount = m_fFrames;
+        m_fFrames = 0;
+    }
 }
 
 void CWindow::swapBuffers()
@@ -184,6 +194,9 @@ void CWindow::swapBuffers()
     // glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
     SDL_GL_SwapWindow(m_pWindow);
+    // SDL_Delay(16);
+    m_iCrntTime = SDL_GetTicks();
+    m_fFrames++; 
 }
 
 void CWindow::setFullscreen(bool state)
@@ -221,4 +234,25 @@ SDL_Window* CWindow::getSDLSurface()
 CWindowEventHandler& CWindow::getWinEventHandler()
 {
     return m_eventHandler;
+}
+
+unsigned int CWindow::getCurrTime()
+{ 
+    m_iCrntTime = SDL_GetTicks();
+    return m_iCrntTime;
+}
+
+unsigned int CWindow::getPrevTime()
+{
+    return m_iPrevTime;
+}
+
+unsigned int CWindow::getFrames() const
+{
+    return m_iFrameCount;
+}
+
+float CWindow::getFrameCount() const
+{
+    return m_fFrames;
 }

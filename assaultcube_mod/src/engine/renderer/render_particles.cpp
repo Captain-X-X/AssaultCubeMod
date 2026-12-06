@@ -5,6 +5,9 @@
 #include "physics.h"
 #include "client/Client.h"
 #include "world_light.h"
+#include "render3D/Camera3D.h"
+
+extern Camera3D g_Camera3D;
 
 // sound
 #include "sound/Sound.h"
@@ -365,27 +368,27 @@ void render_particles(int time, int typemask)
                 {
                     vec corners[4] =
                     {
-                        vec(-camright.x+camup.x, -camright.y+camup.y, -camright.z+camup.z),
-                        vec( camright.x+camup.x,  camright.y+camup.y,  camright.z+camup.z),
-                        vec( camright.x-camup.x,  camright.y-camup.y,  camright.z-camup.z),
-                        vec(-camright.x-camup.x, -camright.y-camup.y, -camright.z-camup.z)
+                        vec(-g_Camera3D.getRight().x+g_Camera3D.getUp().x, -g_Camera3D.getRight().y+g_Camera3D.getUp().y, -g_Camera3D.getRight().z+g_Camera3D.getUp().z),
+                        vec( g_Camera3D.getRight().x+g_Camera3D.getUp().x,  g_Camera3D.getRight().y+g_Camera3D.getUp().y,  g_Camera3D.getRight().z+g_Camera3D.getUp().z),
+                        vec( g_Camera3D.getRight().x-g_Camera3D.getUp().x,  g_Camera3D.getRight().y-g_Camera3D.getUp().y,  g_Camera3D.getRight().z-g_Camera3D.getUp().z),
+                        vec(-g_Camera3D.getRight().x-g_Camera3D.getUp().x, -g_Camera3D.getRight().y-g_Camera3D.getUp().y, -g_Camera3D.getRight().z-g_Camera3D.getUp().z)
                     };
-                    loopk(4) corners[k].rotate(p->d.x, p->d.y, camdir).mul(sz*p->d.z).add(p->o);
+                    loopk(4) corners[k].rotate(p->d.x, p->d.y, g_Camera3D.getDirection()).mul(sz*p->d.z).add(p->o);
 
-                    glTexCoord2i(0, 1); glVertex3fv(corners[0].v);
-                    glTexCoord2i(1, 1); glVertex3fv(corners[1].v);
-                    glTexCoord2i(1, 0); glVertex3fv(corners[2].v);
-                    glTexCoord2i(0, 0); glVertex3fv(corners[3].v);
+                    glTexCoord2i(0, 1); glVertex3fv(&corners[0].x);
+                    glTexCoord2i(1, 1); glVertex3fv(&corners[1].x);
+                    glTexCoord2i(1, 0); glVertex3fv(&corners[2].x);
+                    glTexCoord2i(0, 0); glVertex3fv(&corners[3].x);
 
                     xtraverts += 4;
                     break;
                 }
 
                 case PT_PART:
-                    glTexCoord2i(0, 1); glVertex3f(p->o.x+(-camright.x+camup.x)*sz, p->o.y+(-camright.y+camup.y)*sz, p->o.z+(-camright.z+camup.z)*sz);
-                    glTexCoord2i(1, 1); glVertex3f(p->o.x+( camright.x+camup.x)*sz, p->o.y+( camright.y+camup.y)*sz, p->o.z+( camright.z+camup.z)*sz);
-                    glTexCoord2i(1, 0); glVertex3f(p->o.x+( camright.x-camup.x)*sz, p->o.y+( camright.y-camup.y)*sz, p->o.z+( camright.z-camup.z)*sz);
-                    glTexCoord2i(0, 0); glVertex3f(p->o.x+(-camright.x-camup.x)*sz, p->o.y+(-camright.y-camup.y)*sz, p->o.z+(-camright.z-camup.z)*sz);
+                    glTexCoord2i(0, 1); glVertex3f(p->o.x+(-g_Camera3D.getRight().x+g_Camera3D.getUp().x)*sz, p->o.y+(-g_Camera3D.getRight().y+g_Camera3D.getUp().y)*sz, p->o.z+(-g_Camera3D.getRight().z+g_Camera3D.getUp().z)*sz);
+                    glTexCoord2i(1, 1); glVertex3f(p->o.x+( g_Camera3D.getRight().x+g_Camera3D.getUp().x)*sz, p->o.y+( g_Camera3D.getRight().y+g_Camera3D.getUp().y)*sz, p->o.z+( g_Camera3D.getRight().z+g_Camera3D.getUp().z)*sz);
+                    glTexCoord2i(1, 0); glVertex3f(p->o.x+( g_Camera3D.getRight().x-g_Camera3D.getUp().x)*sz, p->o.y+( g_Camera3D.getRight().y-g_Camera3D.getUp().y)*sz, p->o.z+( g_Camera3D.getRight().z-g_Camera3D.getUp().z)*sz);
+                    glTexCoord2i(0, 0); glVertex3f(p->o.x+(-g_Camera3D.getRight().x-g_Camera3D.getUp().x)*sz, p->o.y+(-g_Camera3D.getRight().y-g_Camera3D.getUp().y)*sz, p->o.z+(-g_Camera3D.getRight().z-g_Camera3D.getUp().z)*sz);
                     xtraverts += 4;
                     break;
 
@@ -398,8 +401,8 @@ void render_particles(int time, int typemask)
                     vec oc(p->o);
                     oc.sub(camera1->origin);
                     if(reflecting && !refracting) oc.z = p->o.z - (hdr.waterlevel-0.3f);
-                    glRotatef(inside ? camera1->yaw - 180 : atan2(oc.y, oc.x)/RAD - 90, 0, 0, 1);
-                    glRotatef((inside ? camera1->pitch : asin(oc.z/oc.magnitude())/RAD) - 90, 1, 0, 0);
+                    glRotatef(inside ? camera1->viewAngles.y - 180 : atan2(oc.y, oc.x)/RAD - 90, 0, 0, 1);
+                    glRotatef((inside ? camera1->viewAngles.x : asin(oc.z/oc.magnitude())/RAD) - 90, 1, 0, 0);
 
                     glRotatef(lastmillis/7.0f, 0, 0, 1);
                     glScalef(-sz, sz, -sz);
@@ -456,10 +459,10 @@ void render_particles(int time, int typemask)
                     int n = detrnd((size_t)p, 4), o = detrnd((size_t)p, 11);;
                     float tx = 0.5f*(n&1), ty = 0.5f*((n>>1)&1), tsz = 0.5f;
                     static const int tc[4][2] = { {0, 1}, {1, 1}, {1, 0}, {0, 0} };
-                    glTexCoord2f(tx+tsz*tc[o%4][0], ty+tsz*tc[o%4][1]); glVertex3f(p->o.x+(-camright.x+camup.x)*sz, p->o.y+(-camright.y+camup.y)*sz, p->o.z+(-camright.z+camup.z)*sz);
-                    glTexCoord2f(tx+tsz*tc[(o+1)%4][0], ty+tsz*tc[(o+1)%4][1]); glVertex3f(p->o.x+( camright.x+camup.x)*sz, p->o.y+( camright.y+camup.y)*sz, p->o.z+( camright.z+camup.z)*sz);
-                    glTexCoord2f(tx+tsz*tc[(o+2)%4][0], ty+tsz*tc[(o+2)%4][1]); glVertex3f(p->o.x+( camright.x-camup.x)*sz, p->o.y+( camright.y-camup.y)*sz, p->o.z+( camright.z-camup.z)*sz);
-                    glTexCoord2f(tx+tsz*tc[(o+3)%4][0], ty+tsz*tc[(o+3)%4][1]); glVertex3f(p->o.x+(-camright.x-camup.x)*sz, p->o.y+(-camright.y-camup.y)*sz, p->o.z+(-camright.z-camup.z)*sz);
+                    glTexCoord2f(tx+tsz*tc[o%4][0], ty+tsz*tc[o%4][1]); glVertex3f(p->o.x+(-g_Camera3D.getRight().x+g_Camera3D.getUp().x)*sz, p->o.y+(-g_Camera3D.getRight().y+g_Camera3D.getUp().y)*sz, p->o.z+(-g_Camera3D.getRight().z+g_Camera3D.getUp().z)*sz);
+                    glTexCoord2f(tx+tsz*tc[(o+1)%4][0], ty+tsz*tc[(o+1)%4][1]); glVertex3f(p->o.x+( g_Camera3D.getRight().x+g_Camera3D.getUp().x)*sz, p->o.y+( g_Camera3D.getRight().y+g_Camera3D.getUp().y)*sz, p->o.z+( g_Camera3D.getRight().z+g_Camera3D.getUp().z)*sz);
+                    glTexCoord2f(tx+tsz*tc[(o+2)%4][0], ty+tsz*tc[(o+2)%4][1]); glVertex3f(p->o.x+( g_Camera3D.getRight().x-g_Camera3D.getUp().x)*sz, p->o.y+( g_Camera3D.getRight().y-g_Camera3D.getUp().y)*sz, p->o.z+( g_Camera3D.getRight().z-g_Camera3D.getUp().z)*sz);
+                    glTexCoord2f(tx+tsz*tc[(o+3)%4][0], ty+tsz*tc[(o+3)%4][1]); glVertex3f(p->o.x+(-g_Camera3D.getRight().x-g_Camera3D.getUp().x)*sz, p->o.y+(-g_Camera3D.getRight().y-g_Camera3D.getUp().y)*sz, p->o.z+(-g_Camera3D.getRight().z-g_Camera3D.getUp().z)*sz);
                     xtraverts += 4;
                     break;
                 }

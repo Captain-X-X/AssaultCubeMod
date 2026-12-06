@@ -25,7 +25,7 @@ void PlayerPositionHistory::reset()
     numpos = 0;
 }
 
-void PlayerPositionHistory::addpos(const vec3_t &o)
+void PlayerPositionHistory::addpos(const Vector3 &o)
 {
     pos[curpos] = o;
     curpos++;
@@ -35,7 +35,7 @@ void PlayerPositionHistory::addpos(const vec3_t &o)
         numpos++;
 }
 
-const vec3_t& PlayerPositionHistory::getpos(int i) const
+const Vector3& PlayerPositionHistory::getpos(int i) const
 {
     i = curpos - 1 - i;
     if (i < 0)
@@ -43,7 +43,7 @@ const vec3_t& PlayerPositionHistory::getpos(int i) const
     return pos[i];
 }
 
-void PlayerPositionHistory::update(const vec3_t &o, int lastmillis)
+void PlayerPositionHistory::update(const Vector3 &o, int lastmillis)
 {
     if (lastmillis < nextupdate)
         return;
@@ -300,15 +300,15 @@ void playerent::damageroll(float damage)
 {
     extern void clamproll(physent * pl);
     float damroll = 2.0f * damage;
-    roll += roll > 0 ? damroll : (roll < 0 ? -damroll : (rnd(2) ? damroll : -damroll)); // give player a kick
+    viewAngles.z += viewAngles.z > 0 ? damroll : (viewAngles.z < 0 ? -damroll : (rnd(2) ? damroll : -damroll)); // give player a kick
     clamproll(this);
 }
 
-void playerent::hitpush(int damage, const vec3_t &dir, playerent *actor, int gun)
+void playerent::hitpush(int damage, const Vector3 &dir, playerent *actor, int gun)
 {
     if (gun < 0 || gun > NUMGUNS)
         return;
-    vec3_t push(dir);
+    Vector3 push(dir);
     push.mul(damage / 100.0f * guns[gun].pushfactor);
     vel.add(push);
     extern int lastmillis;

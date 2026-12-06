@@ -253,7 +253,7 @@ int main(int argc, char **argv)
     while (!g_client.window.shouldClose()) {
         g_client.window.update();
 
-        static int frames = 0;
+        // static int frames = 0;
         static float fps = 10.0f;
         int millis = SDL_GetTicks() - clockrealbase;
         if (clockfix) {
@@ -291,16 +291,17 @@ int main(int argc, char **argv)
         serverslice(0);
 
         if (elapsed) {
-            fps = (1000.0f / elapsed + fps * 10) / 11; // avoid DIV-by-0
+            fps = (float)g_client.window.getFrames(); // avoid DIV-by-0
         }
-        frames++;
+        // frames++;
 
         audiomgr.updateaudio();
 
         computeraytable(camera1->origin.x, camera1->origin.y, dynfov());
 
         if (!minimized) {
-            gl_drawframe(winfo.iWidth, winfo.iHeight, fps < lowfps ? fps / lowfps : (fps > highfps ? fps / highfps : 1.0f), fps);
+            float clod = (fps < lowfps ? fps / lowfps : (fps > highfps ? fps / highfps : 1.0f));
+            gl_drawframe(winfo.iWidth, winfo.iHeight, clod, fps);
         }
 
         render2d.begin();

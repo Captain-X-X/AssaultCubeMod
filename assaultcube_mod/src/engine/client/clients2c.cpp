@@ -188,25 +188,25 @@ void parsepositions(ucharbuf &p)
             playerent *d = getclient(cn);
             if(!d || seqcolor!=(d->lifesequence&1)) continue;
             vec oldpos(d->origin);
-            float oldyaw = d->yaw, oldpitch = d->pitch;
+            float oldyaw = d->viewAngles.y, oldpitch = d->viewAngles.x;
             loopi(3)
             {
-                float dr = o.v[i] - d->origin.v[i] + ( i == 2 ? d->eyeheight : 0);
-                if ( !dr ) d->vel.v[i] = 0.0f;
-                else if ( d->vel.v[i] ) d->vel.v[i] = dr * 0.05f + d->vel.v[i] * 0.95f;
-                d->vel.v[i] += vel.v[i];
-                if ( i==2 && d->onfloor && d->vel.v[i] < 0.0f ) d->vel.v[i] = 0.0f;
+                float dr = o[i] - d->origin[i] + ( i == 2 ? d->eyeheight : 0);
+                if ( !dr ) d->vel[i] = 0.0f;
+                else if ( d->vel[i] ) d->vel[i] = dr * 0.05f + d->vel[i] * 0.95f;
+                d->vel[i] += vel[i];
+                if ( i==2 && d->onfloor && d->vel[i] < 0.0f ) d->vel[i] = 0.0f;
             }
             d->origin = o;
             d->origin.z += d->eyeheight;
-            d->yaw = yaw;
-            d->pitch = pitch;
+            d->viewAngles.y = yaw;
+            d->viewAngles.x = pitch;
             if(d->weaponsel->type == GUN_SNIPER)
             {
                 sniperrifle *sr = (sniperrifle *)d->weaponsel;
                 sr->scoped = d->scoping = scoping;
             }
-            d->roll = roll;
+            d->viewAngles.z = roll;
             d->strafe = (f&3)==3 ? -1 : f&3;
             f >>= 2;
             d->move = (f&3)==3 ? -1 : f&3;
@@ -229,11 +229,11 @@ void parsepositions(ucharbuf &p)
             {
                 d->newpos = d->origin;
                 d->newpos.z -= d->eyeheight;
-                d->newyaw = d->yaw;
-                d->newpitch = d->pitch;
+                d->newyaw = d->viewAngles.y;
+                d->newpitch = d->viewAngles.x;
                 d->origin = oldpos;
-                d->yaw = oldyaw;
-                d->pitch = oldpitch;
+                d->viewAngles.y = oldyaw;
+                d->viewAngles.x = oldpitch;
                 oldpos.z -= d->eyeheight;
                 (d->deltapos = oldpos).sub(d->newpos);
                 d->deltayaw = oldyaw - d->newyaw;
@@ -745,7 +745,7 @@ void parsemessages(int cn, playerent *d, ucharbuf &p, bool demo = false)
                 loopk(3) to[k] = getint(p)/DMF;
                 playerent *s = getclient(scn);
                 if(!s || !Weapon::valid(gun)) break;
-                loopk(3) from[k] = s->origin.v[k];
+                loopk(3) from[k] = s->origin[k];
                 if(gun==GUN_SHOTGUN) createrays(from, to);
                 s->lastaction = lastmillis;
                 s->weaponchanging = 0;

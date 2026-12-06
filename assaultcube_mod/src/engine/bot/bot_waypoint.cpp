@@ -2062,7 +2062,7 @@ void setwpyaw(void)
      node_s *wp = WaypointClass.GetNearestWaypoint(curselection, 20.0f);
      if (wp)
      {
-          WaypointClass.SetWPYaw(wp, short(player1->yaw));
+          WaypointClass.SetWPYaw(wp, short(player1->viewAngles.y));
      }
 }
 
@@ -2294,7 +2294,7 @@ bool CBot::HeadToWaypoint()
           if (m_pCurrentWaypoint->pNode->sYaw != -1)
           {
                // UNDONE: Inhuman
-               m_pMyEnt->yaw = m_pMyEnt->targetyaw = m_pCurrentWaypoint->pNode->sYaw;
+               m_pMyEnt->viewAngles.y = m_pMyEnt->targetyaw = m_pCurrentWaypoint->pNode->sYaw;
           }
 
           // Reached a jump waypoint?

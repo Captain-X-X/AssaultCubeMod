@@ -4,6 +4,7 @@
 #include "world/WorldEditing.h"
 #include <stdexcept>
 #include "menus.h"
+#include "renderer/render3D/Camera3D.h"
 
 // sound
 #include "sound/Sound.h"
@@ -12,14 +13,25 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
 {
     if (!m_pWindow) {
         m_pWindow = pWindow;
+        if (m_pWindow) {
+            m_centerMousePosition[0] = m_pWindow->getWinInfo().iWidth / 2;
+            m_centerMousePosition[1] = m_pWindow->getWinInfo().iHeight / 2;
+            lockInput(true);
+        }
     }
 
     int tdx = 0, tdy = 0;
 
     SDL_Window* window = pWindow->getSDLSurface();
     m_mouseWheel = 0;
+    m_mouseXDelta = 0;
+    m_mouseYDelta = 0;
     
     switch (event.type) {
+    case SDL_QUIT:{
+        lockInput(false);
+        return;
+    }
     case SDL_KEYDOWN:{
         uint keycode = event.key.keysym.scancode;
         if(keycode <= MAX_KEYS) {
@@ -56,20 +68,10 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
         break;
     }
     case SDL_MOUSEMOTION: {
-        int dx = event.motion.xrel;
-        int dy = event.motion.yrel;
-        int winW = 0;
-        int winH = 0;
-        SDL_GetWindowSize(window, &winW, &winH);
-        setMousePosition(
-            winW / 2, winH / 2
-        );
-        m_mouseX += dx;
-        m_mouseY += dy;
-        m_mouseXDelta += dx * 2;
-        m_mouseYDelta += dy * 2;
-        tdx += dx;
-        tdy += dy;
+        if (m_inputLocked) {
+            m_mouseXDelta += event.motion.xrel;
+            m_mouseYDelta += event.motion.yrel;
+        }
         break;
     }
     case SDL_MOUSEBUTTONDOWN: {
@@ -103,8 +105,6 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
     default: { break; }
     }
 
-    mousemove(tdx, tdy);
-
     // process local player input here
     if (!intermission) {
         extern void togglespect();
@@ -117,13 +117,23 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
         HandleMenuInput(this);
 
         // player input
-        player1->move = 0;
-        player1->strafe = 0;
-        // player1->jumpnext = false;
-        player1->attacking = false;
-        // player1->trycrouch = false;
+        extern Camera3D g_Camera3D;
+        
+        if (!bMenuOpen) {
 
-        if (bMenuOpen) {
+            if (!player1->isspectating()) {
+                MouseInput(m_mouseXDelta, m_mouseYDelta);
+                // g_Camera3D.followPosition(camera1->origin);
+                // g_Camera3D.getViewAngles().y += (m_mouseXDelta) * 0.1f;
+                // g_Camera3D.getViewAngles().x -= (m_mouseYDelta) * 0.1f;
+                // camera1->viewAngles = g_Camera3D.getViewAngles(); // set clamped angles
+            }
+            player1->move = 0;
+            player1->strafe = 0;
+            // player1->jumpnext = false;
+            player1->attacking = false;
+            // player1->trycrouch = false;
+
             if (isKeyDown(getKeyFromKeyBindName("forward"))) { // forward
                 player1->k_up = true; 
                 player1->move = true ? 1 : (player1->k_down ? -(1) : 0); 
@@ -138,13 +148,13 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
 
             if (isKeyDown(getKeyFromKeyBindName("left"))) { // left
                 player1->k_down = true; 
-                player1->strafe = true ? 1 : (player1->k_up ? -(1) : 0); 
+                player1->strafe = 1; 
                 player1->lastmove = lastmillis;
             }
 
             if (isKeyDown(getKeyFromKeyBindName("right"))) { // right
                 player1->k_down = true; 
-                player1->strafe = true ? -1 : (player1->k_up ? -(-1) : 0); 
+                player1->strafe = -1; 
                 player1->lastmove = lastmillis;
             }
 
@@ -158,13 +168,11 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
                     if (player1->jumpnext == true) {
                         if (player1->lastjump != SDL_GetTicks()) {
                             player1->jumpnext = false;
-                            // printf("tick stop jump: %d\n", player1->lastjump);
                         }
                     }
                     else {
                         player1->jumpnext = true;
                         player1->lastjump = SDL_GetTicks();
-                        // printf("tick start jump: %d\n", player1->lastjump);
                     }
                 }
             }
@@ -247,11 +255,8 @@ void CInput::handleEvent(SDL_Event& event, CWindow* pWindow)
             }
         
         }
-        // if (isKeyPressed(CKEY_ESCAPE)) {
-        //     const char* cubeScriptCode = "if $connected [ ingamemenu ] [ if (watchingdemo) [ showmenu [Watching demo] ] [ showmenu main ] ]";
-        //     execute(cubeScriptCode);
-        // }
     }
+
 }
 
 int CInput::getKeyFromKeyBindName(const std::string& name)
@@ -332,7 +337,10 @@ void CInput::lockInput(bool state)
 {
     m_inputLocked = state;
     if (m_pWindow) {
-        SDL_SetWindowGrab(m_pWindow->getSDLSurface(), (m_inputLocked == true?SDL_bool::SDL_TRUE:SDL_bool::SDL_FALSE));
+        SDL_bool lockState = (m_inputLocked == true?SDL_bool::SDL_TRUE:SDL_bool::SDL_FALSE);
+        SDL_SetWindowGrab(m_pWindow->getSDLSurface(), lockState);
+        SDL_SetRelativeMouseMode(lockState);
+        printf("input locked!\n");
     }
 }
 

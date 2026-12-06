@@ -236,7 +236,7 @@ public:
      float GetDistance(const vec &v1, const vec &v2);
      float GetDistance(entity *e);
      float Get2DDistance(const vec &v) { return ::Get2DDistance(m_pMyEnt->origin, v); };
-     vec GetViewAngles(void) { return vec(m_pMyEnt->pitch, m_pMyEnt->yaw, m_pMyEnt->roll); };
+     vec GetViewAngles(void) { return vec(m_pMyEnt->viewAngles.x, m_pMyEnt->viewAngles.y, m_pMyEnt->viewAngles.z); };
      void ResetMoveSpeed(void) { m_pMyEnt->move = m_pMyEnt->strafe = 0; };
      void SetMoveDir(int iMoveDir, bool add);
      void ResetCurrentTask();

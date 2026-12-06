@@ -841,9 +841,9 @@ void CBotManager::ViewBot()
 
     player1->origin = m_pBotToView->origin;
     player1->origin.z += 1.0f;
-    player1->yaw = m_pBotToView->yaw;
-    player1->pitch = m_pBotToView->pitch;
-    player1->roll = m_pBotToView->roll;
+    player1->viewAngles = m_pBotToView->viewAngles;
+    // player1->viewAngles.x = m_pBotToView->viewAngles.x;
+    // player1->viewAngles.z = m_pBotToView->viewAngles.z;
     player1->radius = 0; // Don't collide
     player1->resetinterp();
 }
@@ -1218,7 +1218,7 @@ COMMAND(drawbeamtoteleporters, "");
 void telebot(void)
 {
     vec dest = player1->origin, forward, right, up;
-    vec angles(player1->pitch, player1->yaw, player1->roll);
+    vec angles(player1->viewAngles.x, player1->viewAngles.y, player1->viewAngles.z);
     traceresult_s tr;
 
     AnglesToVectors(angles, forward, right, up);
@@ -1262,7 +1262,7 @@ void testvisible(int iDir)
     vec from = player1->origin;
     from.z -= (player1->eyeheight - 1.25f);
     end = from;
-    makevec(&angles, player1->pitch, player1->yaw, player1->roll);
+    makevec(&angles, player1->viewAngles.x, player1->viewAngles.y, player1->viewAngles.z);
     angles.x=0;
 
     if (Dir & UP)

@@ -282,8 +282,8 @@ void updatedmgindicator(Vector3& attack)
     loopi(4)
     {
         vec d;
-        d.x = (float)(cosf(RAD*(player1->yaw-90+(i*90))));
-        d.y = (float)(sinf(RAD*(player1->yaw-90+(i*90))));
+        d.x = (float)(cosf(RAD*(player1->viewAngles.y-90+(i*90))));
+        d.y = (float)(sinf(RAD*(player1->viewAngles.y-90+(i*90))));
         d.z = 0.0f;
         d.add(player1->origin);
         float dist = d.dist(attack);
@@ -502,13 +502,13 @@ void drawradar_showmap(playerent *p, int w, int h)
     vec cod(offx, offy, 0);
     vec ppv = vec(p->origin).sub(mdd).mul(coordtrans);
 
-    if(team_isactive(p->team)) drawradarent(ppv.x, ppv.y, p->yaw, p->state==CS_ALIVE ? (isattacking(p) ? 2 : 0) : 1, 2, iconsize, isattacking(p), "%s", colorname(p)); // local player
+    if(team_isactive(p->team)) drawradarent(ppv.x, ppv.y, p->viewAngles.y, p->state==CS_ALIVE ? (isattacking(p) ? 2 : 0) : 1, 2, iconsize, isattacking(p), "%s", colorname(p)); // local player
     loopv(players) // other players
     {
         playerent *pl = players[i];
         if(!pl || pl==p || !isteam(p->team, pl->team) || !team_isactive(pl->team)) continue;
         vec rtmp = vec(pl->origin).sub(mdd).mul(coordtrans);
-        drawradarent(rtmp.x, rtmp.y, pl->yaw, pl->state==CS_ALIVE ? (isattacking(pl) ? 2 : 0) : 1, team_base(pl->team), iconsize, isattacking(pl), "%s", colorname(pl));
+        drawradarent(rtmp.x, rtmp.y, pl->viewAngles.y, pl->state==CS_ALIVE ? (isattacking(pl) ? 2 : 0) : 1, team_base(pl->team), iconsize, isattacking(pl), "%s", colorname(pl));
     }
     if(m_flags)
     {
@@ -573,7 +573,7 @@ void drawradar_vicinity(playerent *p, int w, int h)
     glPushMatrix();
     Vector3 centerpos(VIRTW-halfviewsize-72, halfviewsize+64, 0);
     glTranslatef(centerpos.x, centerpos.y, 0);
-    glRotatef(-camera1->yaw, 0, 0, 1);
+    glRotatef(-camera1->viewAngles.y, 0, 0, 1);
     glTranslatef(-halfviewsize, -halfviewsize, 0);
     Vector3 d4rc = Vector3(p->origin).sub(rsd).normalize().mul(0);
     Vector3 usecenter = Vector3(p->origin).sub(rtr).sub(d4rc);
@@ -589,7 +589,7 @@ void drawradar_vicinity(playerent *p, int w, int h)
     glDisable(GL_BLEND);
     circle(minimaptex, halfviewsize, halfviewsize, halfviewsize, usecenter.x/(float)gdim, usecenter.y/(float)gdim, scaleh, 31); //Draw mimimaptext as radar background
     glTranslatef(halfviewsize, halfviewsize, 0);
-    if(team_isactive(p->team)) drawradarent(0, 0, p->yaw, p->state==CS_ALIVE ? (isattacking(p) ? 2 : 0) : 1, 2, iconsize, isattacking(p), "%s", colorname(p)); // local player
+    if(team_isactive(p->team)) drawradarent(0, 0, p->viewAngles.y, p->state==CS_ALIVE ? (isattacking(p) ? 2 : 0) : 1, 2, iconsize, isattacking(p), "%s", colorname(p)); // local player
     loopv(players) // other players
     {
         playerent *pl = players[i];
@@ -598,7 +598,7 @@ void drawradar_vicinity(playerent *p, int w, int h)
         bool isok = rtmp.magnitude() < d2s;
         if(isok) {
             rtmp.mul(scaled);
-            drawradarent(rtmp.x, rtmp.y, pl->yaw, pl->state==CS_ALIVE ? (isattacking(pl) ? 2 : 0) : 1, team_base(pl->team), iconsize, isattacking(pl), "%s", colorname(pl));
+            drawradarent(rtmp.x, rtmp.y, pl->viewAngles.y, pl->state==CS_ALIVE ? (isattacking(pl) ? 2 : 0) : 1, team_base(pl->team), iconsize, isattacking(pl), "%s", colorname(pl));
         }
     }
     if(m_flags) {
@@ -622,10 +622,10 @@ void drawradar_vicinity(playerent *p, int w, int h)
                 if(cpos.magnitude() < d2s) {
                     cpos.mul(scaled);
                     float flgoff=radarentsize/0.68f;
-                    float ryaw=(camera1->yaw-45)*(2*PI/360);
+                    float ryaw=(camera1->viewAngles.y-45)*(2*PI/360);
                     float offx=flgoff*cosf(-ryaw);
                     float offy=flgoff*sinf(-ryaw);
-                    drawradarent(cpos.x+offx, cpos.y-offy, camera1->yaw, 3, m_ktf ? 2 : f.team, iconsize, false); // draw flag on entity pos
+                    drawradarent(cpos.x+offx, cpos.y-offy, camera1->viewAngles.y, 3, m_ktf ? 2 : f.team, iconsize, false); // draw flag on entity pos
                 }
             }
             if(m_ktf && f.state == CTFF_IDLE) continue;
@@ -641,7 +641,7 @@ void drawradar_vicinity(playerent *p, int w, int h)
                         if(apos.magnitude() < d2s)
                         {
                             apos.mul(scaled);
-                            drawradarent(apos.x, apos.y, camera1->yaw, 3, m_ktf ? 2 : f.team, iconsize, true); // draw near flag thief
+                            drawradarent(apos.x, apos.y, camera1->viewAngles.y, 3, m_ktf ? 2 : f.team, iconsize, true); // draw near flag thief
                         }
                     }
                 }
@@ -663,7 +663,7 @@ void drawradar_vicinity(playerent *p, int w, int h)
         if(!compasstex) compasstex = g_TextureMgr.load("packages/misc/compass-rose.png", 3);
         glPushMatrix();
         glTranslatef(centerpos.x, centerpos.y, 0);
-        glRotatef(-camera1->yaw, 0, 0, 1);
+        glRotatef(-camera1->viewAngles.y, 0, 0, 1);
         quad(compasstex->getId(), -halfviewsize-8, -halfviewsize-8, radarviewsize+16, 0, 0, 1, 1);
         glPopMatrix();
     }
@@ -904,9 +904,9 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
             if(dbgpos)
             {
                 pushfont("mono");
-                defformatstring(o_yw)("%05.2f YAW", player1->yaw);
+                defformatstring(o_yw)("%05.2f YAW", player1->viewAngles.y);
                 draw_text(o_yw, VIRTW*2 - ( text_width(o_yw) + FONTH ), VIRTH*2 - 15*FONTH/2);
-                defformatstring(o_p)("%05.2f PIT", player1->pitch);
+                defformatstring(o_p)("%05.2f PIT", player1->viewAngles.x);
                 draw_text(o_p, VIRTW*2 - ( text_width(o_p) + FONTH ), VIRTH*2 - 13*FONTH/2);
                 defformatstring(o_x)("%05.2f X  ", player1->origin.x);
                 draw_text(o_x, VIRTW*2 - ( text_width(o_x) + FONTH ), VIRTH*2 - 11*FONTH/2);

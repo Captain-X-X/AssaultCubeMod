@@ -1336,7 +1336,7 @@ void HandleMenuInput(CInput* pInput)
 
 bool IsMenuOpen()
 {
-    return (curfont != nullptr) ? true : false;
+    return (curmenu != nullptr) ? true : false;
 }
 
 void rendermenumdl()

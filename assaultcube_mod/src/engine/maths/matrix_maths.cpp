@@ -47,35 +47,7 @@ Matrix4::~Matrix4()
     
 }
 
-float Matrix4::operator[](int i) const 
-{ 
-    return v[i]; 
-}
-
-float& Matrix4::operator[](int i) 
-{ 
-    return v[i]; 
-}
-
-Matrix4 Matrix4::operator*(const Matrix4& mat)
-{
-    Matrix4 matrix = Identity();
-    for (size_t i = 0; i < 16; i++) {
-        matrix[i] = this->v[i] * mat[i];
-    }
-    return matrix;
-}
-
-Matrix4 Matrix4::operator*=(const Matrix4& mat)
-{
-    // for (size_t i = 0; i < 16; i++) {
-    //     v[i] = ()[i] * mat[i];
-    // }
-    return *this;
-}
-
-#define ROTVEC(A, B) \
-{ \
+#define ROTVEC(A, B) { \
     float a = A, b = B; \
     A = a*c + b*s; \
     B = b*c - a*s; \
@@ -107,20 +79,9 @@ void Matrix4::rotate_around_z(float angle)
 
 #undef ROTVEC
 
-void Matrix4::mul(const mat4_t &x, const mat4_t &y)
+void Matrix4::mul(const Matrix4 &x, const Matrix4 &y)
 {
     mul(x.v, y.v);
-}
-
-void Matrix4::identity()
-{
-    float m[16] = {
-        1, 0, 0, 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1
-    };
-    memcpy(v, m, sizeof(v));
 }
 
 void Matrix4::translate(float x, float y, float z)
@@ -236,7 +197,7 @@ float Matrix4::determinant() const
          - d1 * Maths::det3x3(a2, a3, a4, b2, b3, b4, c2, c3, c4);
 }
 
-void Matrix4::adjoint(const mat4_t &m)
+void Matrix4::adjoint(const Matrix4 &m)
 {
     float a1 = m.v[0], a2 = m.v[1], a3 = m.v[2], a4 = m.v[3],
           b1 = m.v[4], b2 = m.v[5], b3 = m.v[6], b4 = m.v[7],
@@ -264,7 +225,7 @@ void Matrix4::adjoint(const mat4_t &m)
     v[15] =  Maths::det3x3(a1, a2, a3, b1, b2, b3, c1, c2, c3);
 }
 
-bool Matrix4::invert(const mat4_t &m, float mindet)
+bool Matrix4::invert(const Matrix4 &m, float mindet)
 {
     float a1 = m.v[0], 
         b1 = m.v[4], 
@@ -291,10 +252,60 @@ bool Matrix4::invert(const mat4_t &m, float mindet)
     return true;
 }
 
-// STATIC
-Mat4 Matrix4::Identity()
+// operators
+float Matrix4::operator[](int index) const 
 {
-    Mat4 mat;
+    if (index < 0) {
+        return v[0];
+    }
+    else if (index >= 16) {
+        return v[15];
+    }
+    return v[index]; 
+}
+
+float& Matrix4::operator[](int index) 
+{
+    if (index < 0) {
+        return v[0];
+    }
+    else if (index >= 16) {
+        return v[15];
+    }
+    return v[index]; 
+}
+
+Matrix4 operator*(Matrix4 left, const Matrix4& right)
+{
+    Matrix4 result = Matrix4::Identity();
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
+            result.v[row + col * 4] =
+                left.v[row + 0 * 4] * right.v[0 + col * 4] +
+                left.v[row + 1 * 4] * right.v[1 + col * 4] +
+                left.v[row + 2 * 4] * right.v[2 + col * 4] +
+                left.v[row + 3 * 4] * right.v[3 + col * 4];
+        }
+    }
+    return result;
+}
+
+Matrix4 Matrix4::operator*=(const Matrix4& _m)
+{
+    for (size_t i = 0; i < 16; i++) {
+        v[i] = v[i] * _m.v[i];
+    }
+    return *this;
+}
+
+/*
+* ==========
+* STATICS : use these if possible
+* ==========
+*/
+Matrix4 Matrix4::Identity()
+{
+    Matrix4 mat;
     float m[16] = {
         1, 0, 0, 0,
         0, 1, 0, 0,
@@ -305,9 +316,9 @@ Mat4 Matrix4::Identity()
     return mat;
 }
 
-Mat4 Matrix4::Ortho(float left, float right, float bottom, float top, float near, float far)
+Matrix4 Matrix4::Ortho(float left, float right, float bottom, float top, float near, float far)
 {
-    Mat4 r;
+    Matrix4 r;
     r.v[0]  = 2.0f / (right - left);
     r.v[5]  = 2.0f / (top - bottom);
     r.v[10] = -2.0f / (far - near);
@@ -318,6 +329,94 @@ Mat4 Matrix4::Ortho(float left, float right, float bottom, float top, float near
 
     r.v[15] = 1.0f;
     return r;
+}
+
+Matrix4 Matrix4::LookAt(const Matrix4& _m, const Vector3& eye, const Vector3& target, const Vector3& up)
+{
+    Vector3 z = eye - target;
+    z.normalize();
+    Vector3 x = Vector3::Cross(up,z);
+    Vector3 y = Vector3::Cross(z,x);
+    Matrix4 r = _m;
+    r.v[0] *= x.x; 
+    r.v[1] *= y.x; 
+    r.v[2] *= z.x;
+    r.v[4] *= x.y; 
+    r.v[5] *= y.y; 
+    r.v[6] *= z.y;
+    r.v[8] *= x.z; 
+    r.v[9] *= y.z; 
+    r.v[10] = z.z;
+    r.v[12] *= -Vector3::Dot(x, eye);
+    r.v[13] *= -Vector3::Dot(y, eye);
+    r.v[14] *= -Vector3::Dot(z, eye);
+    return r;
+}
+
+Matrix4 Matrix4::Perspective(float fov, float aspect, float near, float far)
+{
+    Matrix4 r = Identity();
+    float t = tanf(fov * 0.5f);
+    r.v[0] = 1 / (aspect * t);
+    r.v[5] = 1 / t;
+    r.v[10] = -(far + near) / (far - near);
+    r.v[11] = -1;
+    r.v[14] = -(2 * far * near) / (far - near);
+    return r;
+}
+
+Matrix4 Matrix4::Translation(const Matrix4& _m, const Vector3& trans)
+{
+    Matrix4 translationMat = Matrix4::Identity();
+    translationMat.v[0 + 3 * 4] = trans.x;
+    translationMat.v[1 + 3 * 4] = trans.y;
+    translationMat.v[2 + 3 * 4] = trans.z;
+    return (_m * translationMat);
+}
+
+Matrix4 Matrix4::Rotate(Matrix4& _m, float angle, const Vector3& axis)
+{
+    float r = ToRadians(angle);
+    float c = cos(r);
+    float s = sin(r);
+    float omc = 1.0f - c;
+
+    float x = axis.x;
+    float y = axis.y;
+    float z = axis.z;
+
+    Matrix4 rot;
+
+    rot.v[0]  = x * x * omc + c;
+    rot.v[1]  = y * x * omc + z * s;
+    rot.v[2]  = x * z * omc - y * s;
+    rot.v[3]  = 0;
+
+    rot.v[4]  = x * y * omc - z * s;
+    rot.v[5]  = y * y * omc + c;
+    rot.v[6]  = y * z * omc + x * s;
+    rot.v[7]  = 0;
+
+    rot.v[8]  = x * z * omc + y * s;
+    rot.v[9]  = y * z * omc - x * s;
+    rot.v[10] = z * z * omc + c;
+    rot.v[11] = 0;
+
+    rot.v[12] = 0;
+    rot.v[13] = 0;
+    rot.v[14] = 0;
+    rot.v[15] = 1;
+
+    return (_m * rot);
+}
+
+Matrix4 Matrix4::Scale(const Matrix4& _m, const Vector3& scale)
+{
+    Matrix4 scaleMat = Matrix4::Identity();
+    scaleMat.v[0 + 0 * 4] = scale.x;
+    scaleMat.v[1 + 1 * 4] = scale.y;
+    scaleMat.v[2 + 2 * 4] = scale.z;
+    return (_m * scaleMat);
 }
 
 /*

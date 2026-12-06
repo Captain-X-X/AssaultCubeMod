@@ -57,7 +57,7 @@ namespace Maths
 #define RAD (PI / 180.0f)
 
 static inline float ToRadians(float degrees) {
-    return degrees * M_PI / 180.0;
+    return degrees * (0.01745329251994329576923690768489);
 }
 
 #endif

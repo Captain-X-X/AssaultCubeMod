@@ -159,8 +159,8 @@ void CBot::AimToIdeal()
                                  m_pBotSkill->flMaxAimYOffset);
      float RealXOffset, RealYOffset;
      float AimXSpeed = MaxXSpeed, AimYSpeed = MaxYSpeed;
-     float XDiff = fabs(m_pMyEnt->targetpitch - m_pMyEnt->pitch);
-     float YDiff = fabs(m_pMyEnt->targetyaw - m_pMyEnt->yaw);
+     float XDiff = fabs(m_pMyEnt->targetpitch - m_pMyEnt->viewAngles.x);
+     float YDiff = fabs(m_pMyEnt->targetyaw - m_pMyEnt->viewAngles.y);
 
      // How higher the diff, how higher the offsets and aim speed
 
@@ -195,17 +195,17 @@ void CBot::AimToIdeal()
      else
           AimYSpeed *= 0.015f;
 
-     m_fPitchToTurn = fabs((m_pMyEnt->targetpitch + RealXOffset) - m_pMyEnt->pitch);
-     m_fYawToTurn = fabs((m_pMyEnt->targetyaw + RealYOffset) - m_pMyEnt->yaw);
+     m_fPitchToTurn = fabs((m_pMyEnt->targetpitch + RealXOffset) - m_pMyEnt->viewAngles.x);
+     m_fYawToTurn = fabs((m_pMyEnt->targetyaw + RealYOffset) - m_pMyEnt->viewAngles.y);
 
-     float flIdealPitch = ChangeAngle(AimXSpeed, m_pMyEnt->targetpitch + RealXOffset, m_pMyEnt->pitch);
-     float flIdealYaw = ChangeAngle(AimYSpeed, m_pMyEnt->targetyaw + RealYOffset, m_pMyEnt->yaw);
+     float flIdealPitch = ChangeAngle(AimXSpeed, m_pMyEnt->targetpitch + RealXOffset, m_pMyEnt->viewAngles.x);
+     float flIdealYaw = ChangeAngle(AimYSpeed, m_pMyEnt->targetyaw + RealYOffset, m_pMyEnt->viewAngles.y);
 
-//     m_pMyEnt->pitch = WrapXAngle(m_pMyEnt->targetpitch); // Uncomment for instant aiming
+//     m_pMyEnt->viewAngles.x = WrapXAngle(m_pMyEnt->targetpitch); // Uncomment for instant aiming
 //     m_pMyEnt->yaw = WrapYZAngle(m_pMyEnt->targetyaw);
 
-     m_pMyEnt->pitch = WrapXAngle(flIdealPitch);
-     m_pMyEnt->yaw = WrapYZAngle(flIdealYaw);
+     m_pMyEnt->viewAngles.x = WrapXAngle(flIdealPitch);
+     m_pMyEnt->viewAngles.y = WrapYZAngle(flIdealYaw);
 }
 
 // Function code by Botman

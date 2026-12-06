@@ -50,7 +50,7 @@ extern vector<bounceent *> bounceents;
 extern bool editmode;
 extern vector<entity> ents;             // map entities
 extern vector<int> eh_ents;             // edithide entities
-extern vec worldpos, camup, camright, camdir; // current target of the crosshair in the world
+extern vec worldpos;//, camup, camright, camdir; // current target of the crosshair in the world
 extern int lastmillis, totalmillis, nextmillis; // last time
 extern int curtime;                     // current frame time
 extern int interm;

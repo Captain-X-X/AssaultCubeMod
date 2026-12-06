@@ -772,7 +772,7 @@ void Mesh::setanim(int num, int frame, int range, float speed)
 void Mesh::begingenshadow()
 {
     Model::matrixpos = 0;
-    Model::matrixstack[0].identity();
+    Model::matrixstack[0] = Matrix4::Identity();
     Model::matrixstack[0].rotate_around_z(180*RAD);
 }
 

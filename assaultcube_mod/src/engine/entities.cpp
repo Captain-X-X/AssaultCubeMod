@@ -4,6 +4,7 @@
 
 // #include "renderer/texture.h"
 #include "renderer/render3D/ShadowRender.h"
+#include "renderer/render3D/Camera3D.h"
 #include "renderer/render_cubes.h"
 #include "renderer/render_text.h"
 #include "renderer/render_hud.h"
@@ -17,6 +18,8 @@
 
 // sound
 #include "sound/Sound.h"
+
+extern Camera3D g_Camera3D;
 
 VAR(showclips, 0, 1, 1);
 VAR(showmodelclipping, 0, 0, 1);
@@ -159,17 +162,17 @@ void renderentarrow(const entity &e, const vec &dir, float radius)
     glDisable(GL_CULL_FACE);
     glLineWidth(3);
     glBegin(GL_LINES);
-    glVertex3fv(epos.v);
-    glVertex3fv(target.v);
+    glVertex3fv(&epos.x);
+    glVertex3fv(&target.x);
     glEnd();
     glBegin(GL_TRIANGLE_FAN);
-    glVertex3fv(target.v);
+    glVertex3fv(&target.x);
     loopi(5)
     {
         vec p(spoke);
         p.rotate(2*M_PI*i/4.0f, dir);
         p.add(arrowbase);
-        glVertex3fv(p.v);
+        glVertex3fv(&p.x);
     }
     glEnd();
     glLineWidth(1);
@@ -195,7 +198,7 @@ void renderentities()
                 loopk(eh_ents.length()) if(eh_ents[k]==e.type) ice = true;
                 if(ice) continue;
                 vec v(e.x, e.y, e.z);
-                if(vec(v).sub(camera1->origin).dot(camdir) < 0) continue;
+                if(vec(v).sub(camera1->origin).dot(g_Camera3D.getViewAngles()) < 0) continue;
                 //particle_splash(i == closest ? PART_ELIGHT : PART_ECLOSEST, 2, 40, v);
                 int sc = PART_ECARROT; // "carrot" (orange) - entity slot currently unused, possibly "reserved"
                 if(i==closest)

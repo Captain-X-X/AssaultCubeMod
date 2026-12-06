@@ -40,12 +40,6 @@ public:
     Matrix4();
     ~Matrix4();
 
-    float operator[](int i) const;
-    float &operator[](int i);
-
-    Matrix4 operator*(const Matrix4& mat);
-    Matrix4 operator*=(const Matrix4& mat);
-
     #define ROTVEC(A, B) { \
         float a = A, b = B; \
         A = a*c + b*s; \
@@ -67,7 +61,6 @@ public:
     #undef MULMAT
 
     void mul(const Matrix4 &x, const Matrix4 &y);
-    void identity();
     void translate(float x, float y, float z);
     void translate(const vec3 &o);
     void scale(float x, float y, float z);
@@ -84,8 +77,24 @@ public:
     void adjoint(const Matrix4 &m);
     bool invert(const Matrix4 &m, float mindet = 1.0e-10f);
     
+    // operators
+    float           operator[](int index) const;
+    float&          operator[](int index);
+    friend Matrix4  operator*(Matrix4 left, const Matrix4& right);
+    Matrix4         operator*=(const Matrix4& _m); // this.v[X] * _m.v[X]
+
+    /*
+    * ==========
+    * use these if possible
+    * ==========
+    */
     static Matrix4 Identity();
     static Matrix4 Ortho(float left, float right, float bottom, float top, float near, float far);
+    static Matrix4 LookAt(const Matrix4& _m,const vec3& eye, const vec3& target, const vec3& up);
+    static Matrix4 Perspective(float fov, float aspect_ratio, float near, float far);
+    static Matrix4 Translation(const Matrix4& _m, const Vector3& trans);
+    static Matrix4 Rotate(Matrix4& _m, float angle, const Vector3& axis);
+    static Matrix4 Scale(const Matrix4& _m, const Vector3& scale);
 };
 typedef Matrix4 Mat4;
 typedef Matrix4 mat4;

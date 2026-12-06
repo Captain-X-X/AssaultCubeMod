@@ -167,9 +167,9 @@ VARP(showgrid,0,1,1);
 
 void cursorupdate()                                     // called every frame from hud
 {
-    flrceil = ((int)(camera1->pitch>=0))*2;
-    int cyaw = ((int) camera1->yaw) % 180;
-    editaxis = editmode ? (fabs(camera1->pitch) > 65 ? 13 : (cyaw < 45 || cyaw > 135 ? 12 : 11)) : 0;
+    flrceil = ((int)(camera1->viewAngles.x>=0))*2;
+    int cyaw = ((int) camera1->viewAngles.y) % 180;
+    editaxis = editmode ? (fabs(camera1->viewAngles.x) > 65 ? 13 : (cyaw < 45 || cyaw > 135 ? 12 : 11)) : 0;
 
     volatile float x = worldpos.x;                      // volatile needed to prevent msvc7 optimizer bug?
     volatile float y = worldpos.y;

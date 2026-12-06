@@ -5,8 +5,8 @@
 
 extern bool hasTE, hasMT, hasMDA, hasDRE, hasstencil, hasST2, hasSTW, hasSTS, hasAF;
 extern float cursordepth;
-extern Matrix4 mvmatrix, projmatrix, mvpmatrix, invmvmatrix, invmvpmatrix;
-extern Vector3 worldpos, camdir, camup, camright;
+extern Matrix4 projmatrix, mvpmatrix, invmvmatrix, invmvpmatrix;
+extern Vector3 worldpos;//, camdir, camup, camright;
 extern Matrix4 clipmatrix;
 
 void resetcamera();
@@ -25,7 +25,7 @@ void blendbox(int x1, int y1, int x2, int y2, bool border, int tex = -1, Vector4
 void quad(GLuint tex, float x, float y, float s, float tx, float ty, float tsx, float tsy = 0);
 void quad(GLuint tex, Vector3& c1, Vector3& c2, float tx, float ty, float tsx, float tsy);
 void circle(GLuint tex, float x, float y, float r, float tx, float ty, float tr, int subdiv = 32);
-void setperspective(float fovy, float aspect, float nearplane, float farplane);
+void SetPerspectiveMatrix(float fovy, float aspect, float nearplane, float farplane);
 void sethudgunperspective(bool on);
 void gl_drawframe(int w, int h, float changelod, float curfps);
 void clearminimap();

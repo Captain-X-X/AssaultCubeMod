@@ -828,21 +828,21 @@ void c2sinfo(playerent *d)                  // send update to the server
             x = (int)(d->origin.x*DMF),          // quantize coordinates to 1/16th of a cube, between 1 and 3 bytes
             y = (int)(d->origin.y*DMF),
             z = (int)((d->origin.z - d->eyeheight)*DMF),
-            ya = (int)((512 * d->yaw) / 360.0f),
-            pi = (int)((127 * d->pitch) / 90.0f),
-            r = (int)(31*d->roll/20),
+            ya = (int)((512 * d->viewAngles.y) / 360.0f),
+            pi = (int)((127 * d->viewAngles.x) / 90.0f),
+            r = (int)(31*d->viewAngles.z/20),
             dxt = (int)(d->vel.x*DVELF),
             dyt = (int)(d->vel.y*DVELF),
             dzt = (int)(d->vel.z*DVELF),
-            dx = dxt - d->vel_t.i[0],
-            dy = dyt - d->vel_t.i[1],
-            dz = dzt - d->vel_t.i[2],
+            dx = dxt - d->vel_t[0],
+            dy = dyt - d->vel_t[1],
+            dz = dzt - d->vel_t[2],
             // pack rest in 1 int: strafe:2, move:2, onfloor:1, onladder: 1
             f = (d->strafe&3) | ((d->move&3)<<2) | (((int)d->onfloor)<<4) | (((int)d->onladder)<<5) | ((d->lifesequence&1)<<6) | (((int)d->crouching)<<7),
             g = (dx?1:0) | ((dy?1:0)<<1) | ((dz?1:0)<<2) | ((r?1:0)<<3) | (((int)d->scoping)<<4) | (((int)d->shoot)<<5);
-            d->vel_t.i[0] = dxt;
-            d->vel_t.i[1] = dyt;
-            d->vel_t.i[2] = dzt;
+            d->vel_t[0] = (float)dxt;
+            d->vel_t[1] = (float)dyt;
+            d->vel_t[2] = (float)dzt;
         int usefactor = sfactor < 7 ? 7 : sfactor, sizexy = 1 << (usefactor + 4);
         if(cn >= 0 && cn < 32 &&
             usefactor <= 7 + 3 &&       // map size 7..10
@@ -892,10 +892,10 @@ void c2sinfo(playerent *d)                  // send update to the server
             putuint(q, x);
             putuint(q, y);
             putuint(q, z);
-            putuint(q, (int)d->yaw);
-            putint(q, (int)d->pitch);
+            putuint(q, (int)d->viewAngles.y);
+            putint(q, (int)d->viewAngles.x);
             putuint(q, g);
-            if (r) putint(q, (int)(125*d->roll/20));
+            if (r) putint(q, (int)(125*d->viewAngles.z/20));
             if (dx) putint(q, dx);
             if (dy) putint(q, dy);
             if (dz) putint(q, dz);

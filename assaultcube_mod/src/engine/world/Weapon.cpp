@@ -337,7 +337,7 @@ void renderbounceents()
             }
         }
         path(model);
-        g_ModelRender.renderModel(model, anim|ANIM_LOOP|ANIM_DYNALLOC, 0, 1.1f, o, p->yaw+90, p->pitch, 0, basetime);
+        g_ModelRender.renderModel(model, anim|ANIM_LOOP|ANIM_DYNALLOC, 0, 1.1f, o, p->viewAngles.y+90, p->viewAngles.x, 0, basetime);
     }
 }
 
@@ -363,8 +363,8 @@ void addgib(playerent *d)
         p->origin.z -= d->aboveeye;
         p->inwater = hdr.waterlevel>p->origin.z;
 
-        p->yaw = (float)rnd(360);
-        p->pitch = (float)rnd(360);
+        p->viewAngles.y = (float)rnd(360);
+        p->viewAngles.x = (float)rnd(360);
 
         p->maxspeed = 30.0f;
         p->rotspeed = 3.0f;
@@ -710,7 +710,7 @@ void Weapon::renderhudmodel(int lastaction, int index)
     defformatstring(path)("weapons/%s", identexists(widn)?getalias(widn):info.modelname);
     bool emit = (wm.anim&ANIM_INDEX)==ANIM_GUN_SHOOT && (lastmillis - lastaction) < flashtime();
 //    bool emit = (wm.anim&ANIM_INDEX)==ANIM_GUN_SHOOT && (lastmillis - p->lastaction) < flashtime();
-    g_ModelRender.renderModel(path, wm.anim|ANIM_DYNALLOC|(righthanded==index ? ANIM_MIRROR : 0)|(emit ? ANIM_PARTICLE : 0), 0, -1, wm.pos, p->yaw+90, p->pitch+wm.k_rot, 40.0f, wm.basetime, NULL, NULL, 1.28f);
+    g_ModelRender.renderModel(path, wm.anim|ANIM_DYNALLOC|(righthanded==index ? ANIM_MIRROR : 0)|(emit ? ANIM_PARTICLE : 0), 0, -1, wm.pos, p->viewAngles.y+90, p->viewAngles.x+wm.k_rot, 40.0f, wm.basetime, NULL, NULL, 1.28f);
 }
 
 void Weapon::updatetimers(int millis)
@@ -968,8 +968,8 @@ void grenades::thrownade()
     if (quicknade && owner->weaponsel->type == GUN_GRENADE) selectweapon(owner->prevweaponsel);
     quicknade = false;
     if(!inhandnade) return;
-    const float speed = cosf(RAD*owner->pitch);
-    Vector3 vel(sinf(RAD*owner->yaw)*speed, -cosf(RAD*owner->yaw)*speed, sinf(RAD*owner->pitch));
+    const float speed = cosf(RAD*owner->viewAngles.x);
+    Vector3 vel(sinf(RAD*owner->viewAngles.y)*speed, -cosf(RAD*owner->viewAngles.y)*speed, sinf(RAD*owner->viewAngles.x));
     vel.mul(1.5f);
     thrownade(vel);
 }
@@ -1391,7 +1391,7 @@ bool knife::attack(Vector3& targ)
     unitv.mul(3); // punch range
     to = from;
     to.add(unitv);
-    if ( owner->pitch < 0 ) to.z += 2.5 * sin( owner->pitch * 0.01745329 );
+    if ( owner->viewAngles.x < 0 ) to.z += 2.5 * sin( owner->viewAngles.x * 0.01745329 );
 
     attackevent(owner, type);
 

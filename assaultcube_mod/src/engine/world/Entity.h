@@ -41,13 +41,20 @@ public:
     virtual ~worldobject() {};
 };
 
+// struct EntityViewAngles
+// {
+//     Vector3 angles;
+// };
+
 class physent : public worldobject
 {
 public:
     Vector3 origin;
     Vector3 vel, vel_t;      // origin, velocity
     Vector3 deltapos, newpos;   // movement interpolation
-    float yaw, pitch, roll; // used as Vector3 in one place
+    // float yaw, pitch, roll; // used as Vector3 in one place
+    Vector3 viewAngles;
+    
     float pitchvel;
     float maxspeed;                                  // cubes per second, 24 for player
     int timeinair;                                   // used for fake gravity

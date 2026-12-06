@@ -5,10 +5,14 @@
 
 #include "cube.h"
 #include "physics.h"
+#include "menus.h"
 #include "renderer/render3D/ModelRender.h"
 #include "renderer/render_hud.h"
 #include "renderer/render_text.h"
 
+#include "renderer/render3D/Camera3D.h"
+
+#include "client/Client.h"
 #include "client/clientgame.h"
 
 #include "world/World.h"
@@ -609,7 +613,7 @@ int intersect(playerent *d, const Vector3& from, const Vector3& to, Vector3* end
             return 2;
         }
     }
-    float y = d->yaw*RAD, p = (d->pitch/4+90)*RAD, c = cosf(p);
+    float y = d->viewAngles.y*RAD, p = (d->viewAngles.x/4+90)*RAD, c = cosf(p);
     Vector3 bottom(d->origin), top(sinf(y)*c, -cosf(y)*c, sinf(p))/*, mid(top)*/;
     bottom.z -= d->eyeheight;
     float h = d->eyeheight /*+ d->aboveeye*/; // this mod makes the shots pass over the shoulders
@@ -725,8 +729,8 @@ void resizephysent(physent *pl, int moveres, int curtime, float min, float max)
 
 void clamproll(physent *pl)
 {
-    if(pl->roll > maxroll) pl->roll = maxroll;
-    else if(pl->roll < -maxroll) pl->roll = -maxroll;
+    if(pl->viewAngles.z > maxroll) pl->viewAngles.z = maxroll;
+    else if(pl->viewAngles.z < -maxroll) pl->viewAngles.z = -maxroll;
 }
 
 float var_f = 0;
@@ -774,8 +778,8 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
 
         // rotate
         float rotspeed = bounce->rotspeed*d.magnitude();
-        pl->pitch = fmod(pl->pitch+rotspeed, 360.0f);
-        pl->yaw = fmod(pl->yaw+rotspeed, 360.0f);
+        pl->viewAngles.x = fmod(pl->viewAngles.x+rotspeed, 360.0f);
+        pl->viewAngles.y = fmod(pl->viewAngles.y+rotspeed, 360.0f);
     }
     else // fake physics for player ents to create _the_ cube movement (tm)
     {
@@ -791,19 +795,19 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
         const float friction = water ? 20.0f : (pl->onfloor || isfly ? 6.0f : (pl->onladder ? 1.5f : 30.0f));
         const float fpsfric = max(friction/curtime*20.0f, 1.0f);
 
-        d.x = (float)(move*cosf(RAD*(pl->yaw-90)));
-        d.y = (float)(move*sinf(RAD*(pl->yaw-90)));
+        d.x = (float)(move*cosf(RAD*(pl->viewAngles.y-90)));
+        d.y = (float)(move*sinf(RAD*(pl->viewAngles.y-90)));
         d.z = 0.0f;
 
         if(isfly || water)
         {
-            d.x *= (float)cosf(RAD*(pl->pitch));
-            d.y *= (float)cosf(RAD*(pl->pitch));
-            d.z = (float)(move*sinf(RAD*(pl->pitch)));
+            d.x *= (float)cosf(RAD*(pl->viewAngles.x));
+            d.y *= (float)cosf(RAD*(pl->viewAngles.x));
+            d.z = (float)(move*sinf(RAD*(pl->viewAngles.x)));
         }
 
-        d.x += (float)(pl->strafe*cosf(RAD*(pl->yaw-180)));
-        d.y += (float)(pl->strafe*sinf(RAD*(pl->yaw-180)));
+        d.x += (float)(pl->strafe*cosf(RAD*(pl->viewAngles.y-180)));
+        d.y += (float)(pl->strafe*sinf(RAD*(pl->viewAngles.y-180)));
 
         pl->vel.mul(fpsfric-1.0f);   // slowly apply friction and direction to velocity, gives a smooth movement
         pl->vel.add(d);
@@ -953,7 +957,7 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
 
             pl->origin.x -= f*d.x*push;
             pl->origin.y -= f*d.y*push;
-            if(i==0 && pl->type==ENT_BOT) pl->yaw += (dr.cxy(d)>0 ? 2:-2); // force the bots to change direction
+            if(i==0 && pl->type==ENT_BOT) pl->viewAngles.y += (dr.cxy(d)>0 ? 2:-2); // force the bots to change direction
             if( !collide(pl, false, drop, rise) ) continue;
             pl->origin.x += f*d.x*push;
             pl->origin.y += f*d.y*push;
@@ -1016,17 +1020,17 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
         // automatically apply smooth roll when strafing
         if(pl->strafe==0)
         {
-            pl->roll = pl->roll/(1+(float)sqrt((float)curtime)/25);
+            pl->viewAngles.z = pl->viewAngles.z/(1+(float)sqrt((float)curtime)/25);
         }
         else
         {
-            pl->roll += pl->strafe*curtime/-30.0f;
+            pl->viewAngles.z += pl->strafe*curtime/-30.0f;
             clamproll(pl);
         }
 
         // smooth pitch
         const float fric = 6.0f/curtime*20.0f;
-        pl->pitch += pl->pitchvel*(curtime/1000.0f)*pl->maxspeed*(pl->crouching ? 0.75f : 1.0f);
+        pl->viewAngles.x += pl->pitchvel*(curtime/1000.0f)*pl->maxspeed*(pl->crouching ? 0.75f : 1.0f);
         pl->pitchvel *= fric-3;
         pl->pitchvel /= fric;
         /*extern int recoiltest;
@@ -1197,10 +1201,10 @@ COMMAND(inWater, "i");
 void fixcamerarange(physent *cam)
 {
     const float MAXPITCH = 90.0f;
-    if(cam->pitch>MAXPITCH) cam->pitch = MAXPITCH;
-    if(cam->pitch<-MAXPITCH) cam->pitch = -MAXPITCH;
-    while(cam->yaw<0.0f) cam->yaw += 360.0f;
-    while(cam->yaw>=360.0f) cam->yaw -= 360.0f;
+    if(cam->viewAngles.x>MAXPITCH) cam->viewAngles.x = MAXPITCH;
+    if(cam->viewAngles.x<-MAXPITCH) cam->viewAngles.x = -MAXPITCH;
+    while(cam->viewAngles.y<0.0f) cam->viewAngles.y += 360.0f;
+    while(cam->viewAngles.y>=360.0f) cam->viewAngles.y -= 360.0f;
 }
 
 FVARP(sensitivity, 1e-3f, 3.0f, 1000.0f);
@@ -1337,63 +1341,67 @@ inline bool zooming(playerent *plx)
     return (plx->weaponsel->type == GUN_SNIPER && ((sniperrifle *)plx->weaponsel)->scoped);
 }
 
-void mousemove(int odx, int ody)
+void MouseInput(int mdX, int mdY)
 {
     static float fdx = 0, fdy = 0;
-    if(intermission || (player1->isspectating() && player1->spectatemode==SM_FOLLOW1ST)) return;
-    float dx = odx, dy = ody;
-    if(mfilter > 0.0f)
-    {
+    if (player1->spectatemode == SM_FOLLOW1ST) {
+        return;
+    }
+    // float dx = odx, dy = ody;
+    if (mfilter > 0.0f) {
         float k = mfilter * 0.1f;
-        dx = fdx = dx * ( 1.0f - k ) + fdx * k;
-        dy = fdy = dy * ( 1.0f - k ) + fdy * k;
+        mdX = fdx = mdX * ( 1.0f - k ) + fdx * k;
+        mdY = fdy = mdY * ( 1.0f - k ) + fdy * k;
     }
     extern float scopesensfunc;
     float cursens = sensitivity;
-    if(senst) {cursens=testsens;}
-    if(mouseaccel && curtime && (dx || dy)) cursens += 0.02f * mouseaccel * sqrtf(dx*dx + dy*dy)/curtime;
-    
-    float camYaw = camera1->yaw;
-    float camPitch = camera1->pitch;
+    if (senst) {
+        cursens = testsens;
+    }
+    if (mouseaccel && curtime && (mdX || mdY)) {
+        cursens += 0.02f * mouseaccel * sqrtf(mdX*mdX + mdY*mdY)/curtime;
+    }
+
+    float camYaw = camera1->viewAngles.y;
+    float camPitch = camera1->viewAngles.x;
     if(scopesens==0 || !zooming(player1)) {
         if(scopesensfeel) {
             // AC 1.1
             cursens /= 33.0f*sensitivityscale;
             if( zooming(player1) ) { cursens *= autoscopesens ? scopesensfunc : scopesensscale; }
-            // camera1->yaw += dx*cursens;
-            camYaw += dx*cursens;
-            // camera1->pitch -= dy*cursens*(invmouse ? -1 : 1);
-            camPitch -= dy*cursens*(invmouse ? -1 : 1);
+            camYaw += mdX*cursens;
+            camPitch -= mdY*cursens*(invmouse ? -1 : 1);
         }
         else {
             // AC 1.0
-            if( zooming(player1) ) { cursens *= autoscopesens ? scopesensfunc : scopesensscale; }
+            if (zooming(player1)) {
+                cursens *= autoscopesens ? scopesensfunc : scopesensscale;
+            }
             float sensfactor = 33.0f*sensitivityscale;
-            // camera1->yaw += dx*cursens/sensfactor;
-            camYaw += dx*cursens/sensfactor;
-            // camera1->pitch -= dy*cursens*(invmouse ? -1 : 1)/sensfactor;
-            camPitch -= dy*cursens*(invmouse ? -1 : 1)/sensfactor;
+            camYaw += mdX*cursens/sensfactor;
+            camPitch -= mdY*cursens*(invmouse ? -1 : 1)/sensfactor;
         }
     }
-    else
-    {
-        // user provided value
+    else {
         float sensfactor = 33.0f*sensitivityscale;
-        // camera1->yaw += dx*scopesens/sensfactor;
-        camYaw += dx*scopesens/sensfactor;
-        // camera1->pitch -= dy*scopesens*(invmouse ? -1 : 1)/sensfactor;
-        camPitch -= dy*scopesens*(invmouse ? -1 : 1)/sensfactor;
+        camYaw += mdX*scopesens/sensfactor;
+        camPitch -= mdY*scopesens*(invmouse ? -1 : 1)/sensfactor;
+    }
+    extern Camera3D g_Camera3D;
+    g_Camera3D.getViewAngles().y = camYaw;
+    g_Camera3D.getViewAngles().x = camPitch;
+    g_Camera3D.getViewAngles().z = 0.0f;
+    g_Camera3D.followPosition(camera1->origin);
+    camera1->viewAngles = g_Camera3D.getViewAngles(); // set clamped angles
+    player1->viewAngles = g_Camera3D.getViewAngles();
+    
+    // fixcamerarange();
+    if (camera1 != player1 && player1->spectatemode != SM_DEATHCAM) {
+        // player1->viewAngles.y = camYaw;
+        // player1->viewAngles.x = camPitch;
+        printf("cam update!\n");
     }
 
-    camera1->yaw = camYaw;
-    camera1->pitch = camPitch;
-
-    fixcamerarange();
-    if(camera1!=player1 && player1->spectatemode!=SM_DEATHCAM)
-    {
-        player1->yaw = camYaw;
-        player1->pitch = camPitch;
-    }
 }
 
 void entinmap(physent *d)    // brute force but effective way to find a free spawn spot in the map

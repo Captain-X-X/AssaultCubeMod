@@ -305,7 +305,7 @@ entity *newentity(int index, int x, int y, int z, char *what, int v1, int v2, in
         case PLAYERSTART:
         case CTF_FLAG:
             e.attr2 = v1;
-            e.attr1 = (int)camera1->yaw;
+            e.attr1 = (int)camera1->viewAngles.y;
             break;
     }
     syncentchanges(true);
@@ -414,9 +414,9 @@ void nextplayerstart(int *type)
         player1->origin.x = e.x;
         player1->origin.y = e.y;
         player1->origin.z = e.z;
-        player1->yaw = e.attr1;
-        player1->pitch = 0;
-        player1->roll = 0;
+        player1->viewAngles.y = e.attr1;
+        player1->viewAngles.x = 0.0f;
+        player1->viewAngles.z = 0.0f;
         entinmap(player1);
     }
 }

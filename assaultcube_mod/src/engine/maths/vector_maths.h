@@ -34,11 +34,14 @@ typedef Vector2 vec2_t;
 class Vector3 
 {
 public:
-    union {
-        struct { float x, y, z; };
-        float v[3];
-        int i[3];
-    };
+    // union {
+    //     struct { float x, y, z; };
+    //     float v[3];
+    //     int i[3];
+    // };
+    float x;
+    float y;
+    float z;
 
 public:
     // Vector3() { }
@@ -46,12 +49,14 @@ public:
     Vector3(float *v);
     Vector3(const vec2_t& _v2, float _z);
 
-    float &operator[](int i);
-    float operator[](int i) const;
+    float &operator[](int index);
+    float operator[](int index) const;
 
     bool iszero() const;
     bool operator==(const Vector3 &o) const;
     bool operator!=(const Vector3 &o) const;
+    Vector3 operator+(const Vector3& _v) const;
+
     Vector3 operator-(const Vector3& _v) const;
     Vector3 operator-() const;
     Vector3 &mul(float f);
@@ -65,7 +70,7 @@ public:
     float dot(const Vector3 &o) const;
     float dotxy(const Vector3 &o) const;
     float magnitude() const;
-    Vector3 &normalize();
+    Vector3& normalize();
 
     // should NOT be used 
     float fmag() const;
@@ -85,6 +90,14 @@ public:
     Vector3 &rotate(float angle, const Vector3 &d);
     Vector3 &rotate(float c, float s, const Vector3 &d);
     void orthogonal(const Vector3 &d);
+
+    float Length() const;
+    static float Length(const Vector3& _v);
+
+    // void normalize();
+    static Vector3 Normalize(const Vector3& _v);
+    static float Dot(const Vector3& _v, const Vector3& _v2);
+    static Vector3 Cross(const Vector3& _v, const Vector3& _v2);
 };
 typedef Vector3 vec;
 typedef Vector3 vec3;
@@ -195,8 +208,8 @@ typedef bvec3 bvec3_t;
 */
 static float GetDistance(Vector3 v1, Vector3 v2)
 {
-    if ((v1.x == 0) && (v2.x == 0) && (v1.y == 0) && (v2.y == 0) && (v1.z == 0) &&
-        (v2.z == 0))
+    if ((v1.x == 0.0f) && (v2.x == 0.0f) && (v1.y == 0.0f) && (v2.y == 0.0f) && (v1.z == 0.0f) &&
+        (v2.z == 0.0f))
         return 0.0f;
         
     return v1.dist(v2);
@@ -205,7 +218,7 @@ static float GetDistance(Vector3 v1, Vector3 v2)
 // As GetDistance(), but doesn take height in account.
 static float Get2DDistance(Vector3 v1, Vector3 v2)
 {
-    if ((v1.x == 0) && (v2.x == 0) && (v1.y == 0) && (v2.y == 0))
+    if ((v1.x == 0.0f) && (v2.x == 0.0f) && (v1.y == 0.0f) && (v2.y == 0.0f))
         return 0.0f;
     
     v1.z = v2.z = 0.0f;
