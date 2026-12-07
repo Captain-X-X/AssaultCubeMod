@@ -974,7 +974,7 @@ void readmatrices()
     // camup = vec(mvmatrix[1], mvmatrix[5], mvmatrix[9]);
     // camdir = vec(-mvmatrix[2], -mvmatrix[6], -mvmatrix[10]);
 
-    mvpmatrix.mul(projmatrix, g_Camera3D.getViewMatrix());
+    mvpmatrix = (projmatrix * g_Camera3D.getViewMatrix());
     invmvmatrix.invert(g_Camera3D.getViewMatrix());
     invmvpmatrix.invert(mvpmatrix);
 }
@@ -1421,7 +1421,7 @@ void renderclient(playerent *d)
     }
     string vwep;
     defformatstring(widn)("modmdlvwep%d", d->weaponsel->type);
-    if(d->weaponsel) formatstring(vwep)("weapons/%s/world", identexists(widn)?getalias(widn):d->weaponsel->info.modelname);
+    if(d->weaponsel) formatstring(vwep)("weapons/%s/world", identexists(widn)?getalias(widn):d->weaponsel->m_pInfo->modelname);
     else vwep[0] = 0;
     renderclient(d, "playermodels", vwep[0] ? vwep : NULL, -(int)g_TextureMgr.load(skin)->getId());
 }

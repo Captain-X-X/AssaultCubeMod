@@ -1,7 +1,8 @@
 #ifndef RVERTEXDATA_H
 #define RVERTEXDATA_H
 #include "pch.h"
-#include "maths/vector_maths.h"
+#include "maths/VectorMaths.h"
+#include "maths/MatrixMaths.h"
 
 struct VertexData2D
 {

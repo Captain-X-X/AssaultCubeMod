@@ -4,7 +4,7 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
-#include "maths/vector_maths.h"
+#include "maths/VectorMaths.h"
 #include "../api/gl/Texture.h"
 #include "../api/gl/Shader.h"
 

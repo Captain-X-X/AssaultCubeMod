@@ -1,6 +1,6 @@
 #include "cube.h"
 #include "Mesh3D.h"
-#include "maths/maths_func.h"
+#include "maths/CubeMaths.h"
 #include "../render3D/Model.h"
 #include "../world_light.h"
 #include "../render3D/ShadowRender.h"
@@ -353,7 +353,7 @@ void Mesh::render(animstate &as, anpos &cur, anpos *prev, float ai_t)
         aabb_s curbb;
         getcurbb(curbb, as, cur, prev, ai_t);
         glmatrixf mat;
-        mat.mul(mvpmatrix, Model::matrixstack[Model::matrixpos]);
+        mat = (mvpmatrix * Model::matrixstack[Model::matrixpos]);
         if(!addshadowbox(curbb.min, curbb.max, shadowpos, mat)) return;
     }
 
@@ -710,10 +710,10 @@ void Mesh::render(int anim, int varseed, float speed, int basetime, dynent *d)
         gentagmatrix(cur, doai ? &prev : NULL, ai_t, i, linkmat.v);
 
         Model::matrixpos++;
-        Model::matrixstack[Model::matrixpos].mul(Model::matrixstack[Model::matrixpos - 1], linkmat);
+        Model::matrixstack[Model::matrixpos] = (Model::matrixstack[Model::matrixpos - 1] * linkmat);
 
         if (link.pos)
-            *link.pos = Model::matrixstack[Model::matrixpos].gettranslation();
+            *link.pos = Matrix4::Translation(Model::matrixstack[Model::matrixpos]);
 
         if (link.p) {
             Vector3 oldshadowdir, oldshadowpos;
@@ -745,7 +745,7 @@ void Mesh::render(int anim, int varseed, float speed, int basetime, dynent *d)
                 p.lastemit = basetime;
             }
 
-            particle_emit(p.type, p.args, basetime, p.seed, Model::matrixstack[Model::matrixpos].gettranslation());
+            particle_emit(p.type, p.args, basetime, p.seed, Matrix4::Translation(Model::matrixstack[Model::matrixpos]));
         }
 
         Model::matrixpos--;
@@ -773,7 +773,7 @@ void Mesh::begingenshadow()
 {
     Model::matrixpos = 0;
     Model::matrixstack[0] = Matrix4::Identity();
-    Model::matrixstack[0].rotate_around_z(180*RAD);
+    Model::matrixstack[0] = Matrix4::Rotate(Model::matrixstack[0], 180, Vector3(0.0f, 0.0f, 1.0f));
 }
 
 void Mesh::endgenshadow()

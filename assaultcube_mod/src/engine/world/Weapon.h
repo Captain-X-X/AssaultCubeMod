@@ -52,7 +52,7 @@ struct itemstat
 extern itemstat ammostats[NUMGUNS];
 extern itemstat powerupstats[I_ARMOUR - I_HEALTH + 1];
 
-struct guninfo
+struct WeaponInfo
 {
     string modelname;
     short sound;
@@ -62,15 +62,31 @@ struct guninfo
     short pushfactor;
     bool isauto;
 };
-extern guninfo guns[NUMGUNS];
+extern WeaponInfo guns[NUMGUNS];
 
-static inline int reloadtime(int gun) { return guns[gun].reloadtime; }
-static inline int attackdelay(int gun) { return guns[gun].attackdelay; }
-static inline int magsize(int gun) { return guns[gun].magsize; }
+static inline int reloadtime(int gun)
+{
+    return guns[gun].reloadtime;
+}
+
+static inline int attackdelay(int gun)
+{
+    return guns[gun].attackdelay;
+}
+
+static inline int magsize(int gun)
+{
+    return guns[gun].magsize;
+}
 
 class playerent;
 class bounceent;
 
+/*
+* ==========
+* base weapon type
+* ==========
+*/
 class Weapon
 {
 public:
@@ -84,21 +100,21 @@ public:
 
     int type;
     playerent *owner;
-    const struct guninfo &info;
+    WeaponInfo* m_pInfo;
     int &ammo, &mag, &gunwait, shots;
     virtual int dynspread();
     virtual float dynrecoil();
     int reloading, lastaction;
 
-    virtual bool attack(Vector3& targ) = 0;
-    virtual void attackfx(const Vector3& from, const Vector3& to, int millis) = 0;
+    virtual bool attack(Vector3& targ);// = 0;
+    virtual void attackfx(const Vector3& from, const Vector3& to, int millis);// = 0;
     virtual void attackphysics(Vector3& from, Vector3& to);
     virtual void attacksound();
     virtual bool reload(bool autoreloaded);
     virtual void reset() {}
     virtual bool busy() { return false; }
 
-    virtual int modelanim() = 0;
+    virtual int modelanim();// = 0;
     virtual void updatetimers(int millis);
     virtual bool selectable();
     virtual bool deselectable();
@@ -115,12 +131,16 @@ public:
     void sendshoot(Vector3& from, Vector3& to, int millis);
     bool modelattacking();
     void renderhudmodel(int lastaction, int index = 0);
-
+    void checkautoreload();
     static bool valid(int id);
-
     virtual int flashtime() const;
 };
 
+/*
+* ==========
+* grenades & throwables
+* ==========
+*/
 class grenadeent;
 
 enum { 
@@ -154,23 +174,24 @@ struct grenades : public Weapon
     int flashtime() const;
 };
 
-struct gun : public Weapon
-{
-    gun(playerent *owner, int type);
-    virtual bool attack(Vector3& targ);
-    virtual void attackfx(const Vector3& from, const Vector3& to, int millis);
-    int modelanim();
-    void checkautoreload();
-};
-
-struct subgun : gun
+/*
+* ==========
+* SMG
+* ==========
+*/
+struct subgun : public Weapon
 {
     subgun(playerent *owner);
     int dynspread();
     bool selectable();
 };
 
-struct sniperrifle : gun
+/*
+* ==========
+* SNIPER
+* ==========
+*/
+struct sniperrifle : public Weapon
 {
     bool scoped;
     int scoped_since;
@@ -190,13 +211,23 @@ struct sniperrifle : gun
     void setscope(bool enable);
 };
 
-struct carbine : gun
+/*
+* ==========
+* RIFLE
+* ==========
+*/
+struct carbine : public Weapon
 {
     carbine(playerent *owner);
     bool selectable();
 };
 
-struct shotgun : gun
+/*
+* ==========
+* SHOTGUN
+* ==========
+*/
+struct shotgun : public Weapon
 {
     shotgun(playerent *owner);
     void attackphysics(Vector3& from, Vector3& to);
@@ -205,7 +236,12 @@ struct shotgun : gun
     bool selectable();
 };
 
-struct assaultrifle : gun
+/*
+* ==========
+* ASSAULT RIFLES
+* ==========
+*/
+struct assaultrifle : public Weapon
 {
     assaultrifle(playerent *owner);
     int dynspread();
@@ -213,7 +249,12 @@ struct assaultrifle : gun
     bool selectable();
 };
 
-struct cpistol : gun
+/*
+* ==========
+* PISTOL
+* ==========
+*/
+struct cpistol : public Weapon
 {
     bool bursting;
     cpistol(playerent *owner);
@@ -225,13 +266,13 @@ struct cpistol : gun
     void setburst(bool enable);
 };
 
-struct pistol : gun
+struct pistol : public Weapon
 {
     pistol(playerent *owner);
     bool selectable();
 };
 
-struct akimbo : gun
+struct akimbo : public Weapon
 {
     akimbo(playerent *owner);
 
@@ -249,6 +290,11 @@ struct akimbo : gun
     bool timerout();
 };
 
+/*
+* ==========
+* MELEE
+* ==========
+*/
 struct knife : public Weapon
 {
     knife(playerent *owner);

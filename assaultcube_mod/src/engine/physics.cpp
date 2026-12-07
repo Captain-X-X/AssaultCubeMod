@@ -1038,7 +1038,7 @@ void moveplayer(physent *pl, int moveres, bool local, int curtime)
         {
             if(pl->pitchvel < 0.05f && pl->pitchvel > 0.001f) pl->pitchvel -= recoilbackfade/100.0f; // slide back
         }
-        else*/ if(pl->pitchvel < 0.05f && pl->pitchvel > 0.001f) pl->pitchvel -= ((playerent *)pl)->weaponsel->info.recoilbackfade/100.0f; // slide back
+        else*/ if(pl->pitchvel < 0.05f && pl->pitchvel > 0.001f) pl->pitchvel -= ((playerent *)pl)->weaponsel->m_pInfo->recoilbackfade/100.0f; // slide back
         if(pl->pitchvel) fixcamerarange(pl); // fix pitch if necessary
     }
 

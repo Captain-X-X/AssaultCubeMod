@@ -201,9 +201,8 @@ void PlayerState::spawnstate(int gamemode)
 // just subtract damage here, can set death, etc. later in code calling this
 int PlayerState::dodamage(int damage, int gun)
 {
-    guninfo gi = guns[gun];
-    if (damage == INT_MAX)
-    {
+    const WeaponInfo& gi = guns[gun];
+    if (damage == INT_MAX) {
         damage = health;
         armour = health = 0;
         return damage;
@@ -219,22 +218,12 @@ int PlayerState::dodamage(int damage, int gun)
         armoursection = 2;
     if (armour > 75)
         armoursection = 3;
-    switch (armoursection)
-    {
-    case 0:
-        ad = (int)(16.0f / 25.0f * armour);
-        break; // 16
-    case 1:
-        ad = (int)(17.0f / 25.0f * armour) - 1;
-        break; // 33
-    case 2:
-        ad = (int)(4.0f / 25.0f * armour) + 25;
-        break; // 37
-    case 3:
-        ad = (int)(4.0f / 25.0f * armour) + 25;
-        break; // 41
-    default:
-        break;
+    switch (armoursection) {
+    case 0: ad = (int)(16.0f / 25.0f * armour); break; // 16
+    case 1: ad = (int)(17.0f / 25.0f * armour) - 1; break; // 33
+    case 2: ad = (int)(4.0f / 25.0f * armour) + 25; break; // 37
+    case 3: ad = (int)(4.0f / 25.0f * armour) + 25; break; // 41
+    default: break;
     }
 
     // ra - reduced armor

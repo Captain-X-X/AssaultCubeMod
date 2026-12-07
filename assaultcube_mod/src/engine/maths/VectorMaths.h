@@ -1,6 +1,5 @@
 #ifndef VECTORMATHS_H
 #define VECTORMATHS_H
-#include "maths_func.h"
 #include "tools/cube_types.h"
 
 /*
@@ -34,70 +33,59 @@ typedef Vector2 vec2_t;
 class Vector3 
 {
 public:
-    // union {
-    //     struct { float x, y, z; };
-    //     float v[3];
-    //     int i[3];
-    // };
-    float x;
-    float y;
-    float z;
+    float x, y, z;
 
 public:
-    // Vector3() { }
     Vector3(float _x = 0.0f, float _y = 0.0f, float _z = 0.0f);
     Vector3(float *v);
     Vector3(const vec2_t& _v2, float _z);
 
-    float &operator[](int index);
-    float operator[](int index) const;
-
     bool iszero() const;
-    bool operator==(const Vector3 &o) const;
-    bool operator!=(const Vector3 &o) const;
-    Vector3 operator+(const Vector3& _v) const;
-
-    Vector3 operator-(const Vector3& _v) const;
-    Vector3 operator-() const;
-    Vector3 &mul(float f);
-    Vector3 &div(float f);
-    Vector3 &add(float f);
-    Vector3 &sub(float f);
-    Vector3 &add(const Vector3 &o);
-    Vector3 &sub(const Vector3 &o);
+    Vector3& mul(float f);
+    Vector3& div(float f);
+    Vector3& add(float f);
+    Vector3& sub(float f);
+    Vector3& add(const Vector3& o);
+    Vector3& sub(const Vector3& o);
+    
+    // try use these
+    static float Length(const Vector3& _target);
+    static float Distance(const Vector3& _v, const Vector3& _target);
+    static Vector3 Normalize(const Vector3& _target);
+    static float Dot(const Vector3& _v, const Vector3& _target);
+    static Vector3 Cross(const Vector3& _v, const Vector3& _target);
+    
+    // helpers and compat stuff
+    Vector3& normalize();
+    static Vector3 cross(const Vector3 &a, const Vector3 &b); // (a - b) ??
     float squaredlen() const;
     float sqrxy() const;
     float dot(const Vector3 &o) const;
     float dotxy(const Vector3 &o) const;
     float magnitude() const;
-    Vector3& normalize();
-
-    // should NOT be used 
-    float fmag() const;
-    float ufmag() const;
-    float fmagxy() const;
-    float ufmagxy() const;
+    float length() const;
+    float cxy(const Vector3& _target)  const;
+    float dist(const Vector3& start, Vector3& stop) const;
     float dist(const Vector3 &e) const;
-    float dist(const Vector3 &e, Vector3 &t) const;
     float distxy(const Vector3 &e) const;
     float magnitudexy() const;
     bool reject(const Vector3 &o, float max) const;
-    static Vector3 cross(const Vector3 &a, const Vector3 &b);
-    float cxy(const Vector3 &a);
+    void orthogonal(const Vector3 &d);
     void rotate_around_z(float angle);
     void rotate_around_x(float angle);
     void rotate_around_y(float angle);
     Vector3 &rotate(float angle, const Vector3 &d);
     Vector3 &rotate(float c, float s, const Vector3 &d);
-    void orthogonal(const Vector3 &d);
 
-    float Length() const;
-    static float Length(const Vector3& _v);
-
-    // void normalize();
-    static Vector3 Normalize(const Vector3& _v);
-    static float Dot(const Vector3& _v, const Vector3& _v2);
-    static Vector3 Cross(const Vector3& _v, const Vector3& _v2);
+    // operators 
+    Vector3 operator+(const Vector3& _v) const;
+    Vector3 operator-(const Vector3& _v) const;
+    Vector3 operator-() const;
+    Vector3 operator-=(const Vector3& _v);
+    float &operator[](int index);
+    float operator[](int index) const;
+    bool operator==(const Vector3 &o) const;
+    bool operator!=(const Vector3 &o) const;
 };
 typedef Vector3 vec;
 typedef Vector3 vec3;

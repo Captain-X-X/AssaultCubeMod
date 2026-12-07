@@ -6,7 +6,7 @@
 #ifndef CUBEVECTOR_H
 #define CUBEVECTOR_H
 #include "cube_types.h"
-#include "maths/maths_func.h"
+#include "maths/CubeMaths.h"
 #include <memory.h>
 #include <stdlib.h>
 

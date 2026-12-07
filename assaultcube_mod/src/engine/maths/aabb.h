@@ -1,6 +1,6 @@
 #ifndef AABB_H
 #define AABB_H
-#include "vector_maths.h"
+#include "VectorMaths.h"
 
 struct aabb_s {
     vec3_t min;

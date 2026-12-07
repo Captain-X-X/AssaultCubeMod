@@ -1,6 +1,7 @@
 #ifndef CUBEVERTANIMATION_H
 #define CUBEVERTANIMATION_H
-#include "maths/vector_maths.h"
+#include "maths/VectorMaths.h"
+#include "maths/MatrixMaths.h"
 
 enum { 
     ANIM_IDLE = 0, 

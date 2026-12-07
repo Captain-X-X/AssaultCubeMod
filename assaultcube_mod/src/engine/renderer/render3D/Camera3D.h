@@ -1,7 +1,7 @@
 #ifndef CAMERA_H
 #define CAMERA_H
-#include "maths/vector_maths.h"
-#include "maths/matrix_maths.h"
+#include "maths/VectorMaths.h"
+#include "maths/MatrixMaths.h"
 #include "../types/Viewport.h"
 
 class Camera3D

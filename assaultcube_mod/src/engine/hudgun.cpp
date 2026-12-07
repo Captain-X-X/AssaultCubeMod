@@ -45,7 +45,7 @@ void weaponmove::calcmove(Vector3 aimdir, int lastaction, playerent *p)
     else if(p->weaponsel->reloading) {
         anim = ANIM_GUN_RELOAD;
         basetime = p->weaponsel->reloading;
-        float reloadtime = (float)p->weaponsel->info.reloadtime,
+        float reloadtime = (float)p->weaponsel->m_pInfo->reloadtime,
                 progress = clamp((lastmillis - p->weaponsel->reloading)/reloadtime, 0.0f, clamp(1.0f - (p->lastaction + p->weaponsel->gunwait - lastmillis)/reloadtime, 0.5f, 1.0f));
         k_rot = -90*sinf(progress*M_PI);
     }
@@ -54,7 +54,7 @@ void weaponmove::calcmove(Vector3 aimdir, int lastaction, playerent *p)
         basetime = lastaction;
 
         int timediff = lastmillis-lastaction, 
-            animtime = min(p->weaponsel->gunwait, (int)p->weaponsel->info.attackdelay);
+            animtime = min(p->weaponsel->gunwait, (int)p->weaponsel->m_pInfo->attackdelay);
         Vector3 sway = aimdir;
         float progress = 0.0f;
         float k_back = 0.0f;
@@ -71,9 +71,9 @@ void weaponmove::calcmove(Vector3 aimdir, int lastaction, playerent *p)
             }
         }
         
-        if (p->weaponsel->info.mdl_kick_rot || p->weaponsel->info.mdl_kick_back) {
-            k_rot = p->weaponsel->info.mdl_kick_rot*kick;
-            k_back = p->weaponsel->info.mdl_kick_back*kick/10;
+        if (p->weaponsel->m_pInfo->mdl_kick_rot || p->weaponsel->m_pInfo->mdl_kick_back) {
+            k_rot = p->weaponsel->m_pInfo->mdl_kick_rot*kick;
+            k_back = p->weaponsel->m_pInfo->mdl_kick_back*kick/10;
         }
         
         if (nosway) {

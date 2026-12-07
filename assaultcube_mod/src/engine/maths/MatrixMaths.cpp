@@ -1,5 +1,5 @@
-#include "matrix_maths.h"
-#include "maths_func.h"
+#include "MatrixMaths.h"
+#include "CubeMaths.h"
 #include <cmath>
 #include <memory.h>
 
@@ -35,72 +35,25 @@ Mat3 Matrix3::Identity()
 * Matrix 4x4
 * ==========
 */
+Vector3 RotateX3 = Vector3(1.0f, 0.0f, 0.0f);
+Vector3 RotateY3 = Vector3(0.0f, 1.0f, 0.0f);
+Vector3 RotateZ3 = Vector3(0.0f, 0.0f, 1.0f);
+
 Matrix4::Matrix4()
 {
-    for (int i = 0; i < 16; i++) {
-        v[i] = 0.0f;
-    }
+    // Matrix4 mat;
+    float m[16] = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f
+    };
+    memcpy(&v[0], m, sizeof(m));
 }
 
 Matrix4::~Matrix4()
 {
     
-}
-
-#define ROTVEC(A, B) { \
-    float a = A, b = B; \
-    A = a*c + b*s; \
-    B = b*c - a*s; \
-}
-
-void Matrix4::rotate_around_x(float angle)
-{
-    float c = cosf(angle), s = sinf(angle);
-    ROTVEC(v[4], v[8]);
-    ROTVEC(v[5], v[9]);
-    ROTVEC(v[6], v[10]);
-}
-
-void Matrix4::rotate_around_y(float angle)
-{
-    float c = cosf(angle), s = sinf(angle);
-    ROTVEC(v[8], v[0]);
-    ROTVEC(v[9], v[1]);
-    ROTVEC(v[10], v[2]);
-}
-
-void Matrix4::rotate_around_z(float angle)
-{
-    float c = cosf(angle), s = sinf(angle);
-    ROTVEC(v[0], v[4]);
-    ROTVEC(v[1], v[5]);
-    ROTVEC(v[2], v[6]);
-}
-
-#undef ROTVEC
-
-void Matrix4::mul(const Matrix4 &x, const Matrix4 &y)
-{
-    mul(x.v, y.v);
-}
-
-void Matrix4::translate(float x, float y, float z)
-{
-    v[12] += x;
-    v[13] += y;
-    v[14] += z;
-}
-
-void Matrix4::translate(const vec3_t &o)
-{
-    translate(o.x, o.y, o.z);
-}
-
-void Matrix4::scale(float x, float y, float z)
-{
-    v[0] *= x; v[1] *= x; v[2] *= x; v[3] *= x;
-    v[4] *= y; v[5] *= y; v[6] *= y; v[7] *= y;
-    v[8] *= z; v[9] *= z; v[10] *= z; v[11] *= z;
 }
 
 void Matrix4::projective()
@@ -112,17 +65,17 @@ void Matrix4::projective()
     }
 }
 
-void Matrix4::invertnormal(vec3_t& dir) const
+void Matrix4::invertnormal(Vector3& dir) const
 {
-    vec3_t n(dir);
+    Vector3 n(dir);
     dir.x = n.x*v[0] + n.y*v[1] + n.z*v[2];
     dir.y = n.x*v[4] + n.y*v[5] + n.z*v[6];
     dir.z = n.x*v[8] + n.y*v[9] + n.z*v[10];
 }
 
-void Matrix4::invertvertex(vec3_t& pos) const
+void Matrix4::invertvertex(Vector3& pos) const
 {
-    vec3_t p(pos);
+    Vector3 p(pos);
     p.x -= v[12];
     p.y -= v[13];
     p.z -= v[14];
@@ -131,57 +84,32 @@ void Matrix4::invertvertex(vec3_t& pos) const
     pos.z = p.x*v[8] + p.y*v[9] + p.z*v[10];
 }
 
-float Matrix4::transformx(const vec3_t& p) const
+float Matrix4::transformx(const Vector3& p) const
 {
-    return (
-        p.x * v[0] + 
-        p.y * v[4] + 
-        p.z * v[8] + 
-        v[12]
-    );
+    return (p.x * v[0] + p.y * v[4] + p.z * v[8] + v[12]);
 }
 
-float Matrix4::transformy(const vec3_t& p) const
+float Matrix4::transformy(const Vector3& p) const
 {
-    return (
-        p.x * v[1] + 
-        p.y * v[5] + 
-        p.z * v[9] + 
-        v[13]
-    );
+    return (p.x * v[1] + p.y * v[5] + p.z * v[9] + v[13]);
 }
 
-float Matrix4::transformz(const vec3_t& p) const
+float Matrix4::transformz(const Vector3& p) const
 {
-    return (
-        p.x * v[2] + 
-        p.y * v[6] + 
-        p.z * v[10] + 
-        v[14]
-    );
+    return (p.x * v[2] + p.y * v[6] + p.z * v[10] + v[14]);
 }
 
-float Matrix4::transformw(const vec3_t& p) const
+float Matrix4::transformw(const Vector3& p) const
 {
-    return (
-        p.x * v[3] + 
-        p.y * v[7] + 
-        p.z * v[11] + 
-        v[15]
-    );
+    return (p.x * v[3] + p.y * v[7] + p.z * v[11] + v[15]);
 }
 
-void Matrix4::transform(const vec3_t& in, vec4 &out) const
+void Matrix4::transform(const Vector3& in, Vector4& out) const
 {
     out.x = transformx(in);
     out.y = transformy(in);
     out.z = transformz(in);
     out.w = transformw(in);
-}
-
-vec3_t Matrix4::gettranslation() const
-{
-    return vec(v[12], v[13], v[14]);
 }
 
 float Matrix4::determinant() const
@@ -197,7 +125,7 @@ float Matrix4::determinant() const
          - d1 * Maths::det3x3(a2, a3, a4, b2, b3, b4, c2, c3, c4);
 }
 
-void Matrix4::adjoint(const Matrix4 &m)
+void Matrix4::adjoint(const Matrix4& m)
 {
     float a1 = m.v[0], a2 = m.v[1], a3 = m.v[2], a4 = m.v[3],
           b1 = m.v[4], b2 = m.v[5], b3 = m.v[6], b4 = m.v[7],
@@ -374,6 +302,11 @@ Matrix4 Matrix4::Translation(const Matrix4& _m, const Vector3& trans)
     return (_m * translationMat);
 }
 
+Vector3 Matrix4::Translation(const Matrix4& _m)
+{
+    return Vector3(_m.v[12], _m.v[13], _m.v[14]);
+}
+
 Matrix4 Matrix4::Rotate(Matrix4& _m, float angle, const Vector3& axis)
 {
     float r = ToRadians(angle);
@@ -422,7 +355,7 @@ Matrix4 Matrix4::Scale(const Matrix4& _m, const Vector3& scale)
 /*
     MMaths: Functions
 */
-static quat_t ToQuat(const vec3_t& _v)
+static quat_t ToQuat(const Vector3& _v)
 {
     quat_t q;
     float cx = cosf(_v.x*0.5f);

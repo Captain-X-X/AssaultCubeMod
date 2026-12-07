@@ -1,10 +1,12 @@
-#include "vector_maths.h"
-#include "maths_func.h"
+#include "VectorMaths.h"
+#include "CubeMaths.h"
 #include <math.h>
 #include <cmath>
 
 /*
-    MMaths: vec2_t
+* ==========
+* Vector FLOAT 2
+* ==========
 */
 Vector2::Vector2(float _x, float _y)
     : x(_x), y(_y) 
@@ -47,7 +49,9 @@ vec2_t Vector2::operator/(const vec2_t &_v)
 }
 
 /*
-    MMaths: Vector3
+* ==========
+* Vector FLOAT 3
+* ==========
 */
 Vector3::Vector3(float a, float b, float c)
     : x(a), y(b), z(c)
@@ -58,35 +62,13 @@ Vector3::Vector3(float a, float b, float c)
 Vector3::Vector3(float *v)
     : x(v[0]), y(v[1]), z(v[2])
 {
+
 }
 
 Vector3::Vector3(const Vector2 &_v2, float _z)
+    : x(_v2.x), y(_v2.y), z(_z)
 {
-    this->x = _v2.x;
-    this->y = _v2.y;
-    this->z = _z;
-}
 
-float &Vector3::operator[](int index)
-{
-    switch (index) {
-    case 0: { return x; }
-    case 1: { return y; }
-    case 2: { return z; }
-    default: { break; }
-    }
-    return x;
-}
-
-float Vector3::operator[](int index) const
-{
-    switch (index) {
-    case 0: { return x; }
-    case 1: { return y; }
-    case 2: { return z; }
-    default: { break; }
-    }
-    return x;
 }
 
 bool Vector3::iszero() const
@@ -98,48 +80,7 @@ bool Vector3::iszero() const
     );
 }
 
-bool Vector3::operator==(const Vector3& o) const
-{
-    return (
-        x == o.x &&
-        y == o.y &&
-        z == o.z
-    );
-}
-
-bool Vector3::operator!=(const Vector3& o) const
-{
-    return (
-        x != o.x ||
-        y != o.y ||
-        z != o.z
-    );
-}
-
-Vector3 Vector3::operator+(const Vector3& _v) const
-{
-    return Vector3(
-        x + _v.x,
-        y + _v.y,
-        z + _v.z
-    );
-}
-
-Vector3 Vector3::operator-(const Vector3& _v) const
-{
-    return Vector3(
-        this->x - _v.x,
-        this->y - _v.y,
-        this->z - _v.z
-    );
-}
-
-Vector3 Vector3::operator-() const
-{
-    return Vector3(-x, -y, -z);
-}
-
-Vector3 &Vector3::mul(float f)
+Vector3& Vector3::mul(float f)
 {
     x *= f;
     y *= f;
@@ -147,7 +88,7 @@ Vector3 &Vector3::mul(float f)
     return *this;
 }
 
-Vector3 &Vector3::div(float f)
+Vector3& Vector3::div(float f)
 {
     x /= f;
     y /= f;
@@ -155,7 +96,7 @@ Vector3 &Vector3::div(float f)
     return *this;
 }
 
-Vector3 &Vector3::add(float f)
+Vector3& Vector3::add(float f)
 {
     x += f;
     y += f;
@@ -163,7 +104,7 @@ Vector3 &Vector3::add(float f)
     return *this;
 }
 
-Vector3 &Vector3::sub(float f)
+Vector3& Vector3::sub(float f)
 {
     x -= f;
     y -= f;
@@ -171,7 +112,7 @@ Vector3 &Vector3::sub(float f)
     return *this;
 }
 
-Vector3 &Vector3::add(const Vector3& o)
+Vector3& Vector3::add(const Vector3& o)
 {
     x += o.x;
     y += o.y;
@@ -179,12 +120,72 @@ Vector3 &Vector3::add(const Vector3& o)
     return *this;
 }
 
-Vector3 &Vector3::sub(const Vector3& o)
+Vector3& Vector3::sub(const Vector3& o)
 {
     x -= o.x;
     y -= o.y;
     z -= o.z;
     return *this;
+}
+
+float Vector3::Length(const Vector3& _target)
+{
+    return sqrtf(
+        _target.x * _target.x + 
+        _target.y * _target.y + 
+        _target.z * _target.z
+    );
+}
+
+float Vector3::Distance(const Vector3& _v, const Vector3& _target)
+{
+    const float dx = _target.x - _v.x;
+    const float dy = _target.y - _v.y;
+    const float dz = _target.z - _v.z;
+    return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+Vector3 Vector3::Normalize(const Vector3& _v) 
+{
+    Vector3 retValue = Vector3(0.0f, 0.0f, 0.0f);
+    float len = Vector3::Length(_v);
+    if (len != 0.0f) {
+        float inv = 1.0f / len;
+        retValue.x = _v.x * inv; 
+        retValue.y = _v.y * inv;
+        retValue.z = _v.z * inv;
+    }
+    return retValue;
+}
+
+float Vector3::Dot(const Vector3& _v, const Vector3& _v2)
+{
+    return _v.x * _v2.x + _v.y * _v2.y + _v.z * _v2.z;
+}
+
+Vector3 Vector3::Cross(const Vector3& _v, const Vector3& _target)
+{
+    return {
+        _v.y * _target.z - _v.z * _target.y,
+        _v.z * _target.x - _v.x * _target.z,
+        _v.x * _target.y - _v.y * _target.x
+    };
+}
+
+/*
+* ==========
+* these are to be slowly removed and replaced with the newer static versions 
+* ==========
+*/
+Vector3& Vector3::normalize()
+{
+    div(magnitude());
+    return *this;
+}
+
+Vector3 Vector3::cross(const Vector3& a, const Vector3& b)
+{
+    return (a - b);
 }
 
 float Vector3::squaredlen() const
@@ -201,18 +202,15 @@ float Vector3::sqrxy() const
     return (x * x + y * y);
 }
 
-float Vector3::dot(const Vector3& o) const
+float Vector3::dot(const Vector3& _target) const
 {
-    return (
-        x * o.x +
-        y * o.y +
-        z * o.z
-    );
+    return Vector3::Dot(*this, _target);
 }
 
-float Vector3::dotxy(const Vector3& o) const
+float Vector3::dotxy(const Vector3& _target) const
 {
-    return (x * o.x + y * o.y);
+    // Vector3 result = Vector3::Dot(*this, _target);
+    return (x * _target.x + y * _target.y);
 }
 
 float Vector3::magnitude() const
@@ -220,44 +218,34 @@ float Vector3::magnitude() const
     return sqrtf(squaredlen());
 }
 
-Vector3 &Vector3::normalize()
+float Vector3::length() const 
 {
-    div(magnitude());
-    return *this;
+    return Vector3::Length(*this);
 }
 
-// should NOT be used
-float Vector3::fmag() const
+float Vector3::cxy(const Vector3& _target) const
 {
-    return Maths::fSqrt(squaredlen());
+    return x * _target.y - y * _target.x;
 }
 
-float Vector3::ufmag() const
+float Vector3::dist(const Vector3& start, Vector3& stop) const
 {
-    return Maths::ufSqrt(squaredlen());
+    stop = (*this - start);
+    return sqrtf((
+        stop.x * stop.x +
+        stop.y * stop.y +
+        stop.z * stop.z
+    ));
 }
 
-float Vector3::fmagxy() const
+float Vector3::dist(const Vector3& _target) const
 {
-    return Maths::fSqrt(x * x + y * y);
-}
-
-float Vector3::ufmagxy() const
-{
-    return Maths::ufSqrt(x * x + y * y);
-}
-
-float Vector3::dist(const Vector3& e) const
-{
-    Vector3 t;
-    return dist(e, t);
-}
-
-float Vector3::dist(const Vector3& e, Vector3 &t) const
-{
-    t = *this;
-    t.sub(e);
-    return t.magnitude();
+    Vector3 t = (*this - _target);
+    return sqrtf((
+        t.x * t.x +
+        t.y * t.y +
+        t.z * t.z
+    ));
 }
 
 float Vector3::distxy(const Vector3& e) const
@@ -281,19 +269,12 @@ bool Vector3::reject(const Vector3& o, float max) const
     );
 }
 
-Vector3 Vector3::cross(const Vector3& a, const Vector3& b)
+void Vector3::orthogonal(const Vector3& d)
 {
-    Vector3 retVec = Vector3(0.0f, 0.0f, 0.0f);
-    // retVec.x = (a.y * b.z - a.z * b.y);
-    // retVec.y = (a.z * b.x - a.x * b.z);
-    // retVec.z = (a.x * b.y - a.y * b.x);
-    retVec = (a - b);
-    return retVec;
-}
-
-float Vector3::cxy(const Vector3& a)
-{
-    return x * a.y - y * a.x;
+    int i = fabs(d.x) > fabs(d.y) ? (fabs(d.x) > fabs(d.z) ? 0 : 2) : (fabs(d.y) > fabs(d.z) ? 1 : 2);
+    this[i] = d[(i + 1) % 3];
+    this[(i + 1) % 3] = -d[i];
+    this[(i + 2) % 3] = 0.0f;
 }
 
 void Vector3::rotate_around_z(float angle)
@@ -319,60 +300,82 @@ Vector3 &Vector3::rotate(float angle, const Vector3& d)
 
 Vector3 &Vector3::rotate(float c, float s, const Vector3& d)
 {
-    *this = Vector3(x * (d.x * d.x * (1 - c) + c) + y * (d.x * d.y * (1 - c) - d.z * s) + z * (d.x * d.z * (1 - c) + d.y * s),
-                   x * (d.y * d.x * (1 - c) + d.z * s) + y * (d.y * d.y * (1 - c) + c) + z * (d.y * d.z * (1 - c) - d.x * s),
-                   x * (d.x * d.z * (1 - c) - d.y * s) + y * (d.y * d.z * (1 - c) + d.x * s) + z * (d.z * d.z * (1 - c) + c));
+    this->x = x * (d.x * d.x * (1 - c) + c) + y * (d.x * d.y * (1 - c) - d.z * s) + z * (d.x * d.z * (1 - c) + d.y * s);
+    this->y = x * (d.y * d.x * (1 - c) + d.z * s) + y * (d.y * d.y * (1 - c) + c) + z * (d.y * d.z * (1 - c) - d.x * s);
+    this->z = x * (d.x * d.z * (1 - c) - d.y * s) + y * (d.y * d.z * (1 - c) + d.x * s) + z * (d.z * d.z * (1 - c) + c);
     return *this;
 }
 
-void Vector3::orthogonal(const Vector3& d)
+// operators
+Vector3 Vector3::operator+(const Vector3& _v) const
 {
-    int i = fabs(d.x) > fabs(d.y) ? (fabs(d.x) > fabs(d.z) ? 0 : 2) : (fabs(d.y) > fabs(d.z) ? 1 : 2);
-    this[i] = d[(i + 1) % 3];
-    this[(i + 1) % 3] = -d[i];
-    this[(i + 2) % 3] = 0.0f;
-}
-
-float Vector3::Length() const 
-{
-    return sqrtf(x * x + y * y + z * z);
-}
-
-float Vector3::Length(const Vector3& _v)
-{
-    return sqrtf(
-        _v.x * _v.x + 
-        _v.y * _v.y + 
-        _v.z * _v.z
+    return Vector3(
+        x + _v.x,
+        y + _v.y,
+        z + _v.z
     );
 }
 
-Vector3 Vector3::Normalize(const Vector3& _v) 
+Vector3 Vector3::operator-(const Vector3& _v) const
 {
-    Vector3 retValue = Vector3(0.0f, 0.0f, 0.0f);
-    float len = Vector3::Length(_v);
-    if (len != 0.0f) {
-        float inv = 1.0f / len;
-        retValue.x = _v.x * inv; 
-        retValue.y = _v.y * inv;
-        retValue.z = _v.z * inv;
+    return Vector3(
+        this->x - _v.x,
+        this->y - _v.y,
+        this->z - _v.z
+    );
+}
+
+Vector3 Vector3::operator-() const
+{
+    return Vector3(-x, -y, -z);
+}
+
+Vector3 Vector3::operator-=(const Vector3& _v)
+{
+    this->x -= _v.x;
+    this->y -= _v.y;
+    this->z -= _v.z;
+    return *this;
+}
+
+float &Vector3::operator[](int index)
+{
+    switch (index) {
+    case 0: { return x; }
+    case 1: { return y; }
+    case 2: { return z; }
+    default: { break; }
     }
-    return retValue;
+    return x;
 }
 
-float Vector3::Dot(const Vector3& _v, const Vector3& _v2)
+float Vector3::operator[](int index) const
 {
-    return _v.x * _v2.x + _v.y * _v2.y + _v.z * _v2.z;
+    switch (index) {
+    case 0: { return x; }
+    case 1: { return y; }
+    case 2: { return z; }
+    default: { break; }
+    }
+    return x;
 }
 
-Vector3 Vector3::Cross(const Vector3& _v, const Vector3& _v2)
+bool Vector3::operator==(const Vector3& o) const
 {
-    return
-    {
-        _v.y * _v2.z - _v.z * _v2.y,
-        _v.z * _v2.x - _v.x * _v2.z,
-        _v.x * _v2.y - _v.y * _v2.x
-    };
+    return (
+        x == o.x &&
+        y == o.y &&
+        z == o.z
+    );
+}
+
+bool Vector3::operator!=(const Vector3& o) const
+{
+    return (
+        x != o.x ||
+        y != o.y ||
+        z != o.z
+    );
 }
 
 bool htcmp(const Vector3& x, const Vector3& y)
@@ -420,12 +423,6 @@ Vector4::Vector4(float _x, float _y, float _z, float _w)
 
 }
  
-// Vector4::Vector4(float _v)
-//     : x(_v), y(_v), z(_v), w(_v) 
-// {
-
-// }
-
 Vector4::Vector4(float* _v) 
     : x(_v[0]), y(_v[1]), z(_v[2]), w(_v[3]) 
 { 

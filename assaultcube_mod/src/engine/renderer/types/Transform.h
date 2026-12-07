@@ -6,7 +6,7 @@
 #ifndef RENDERTRANSFORM_H
 #define RENDERTRANSFORM_H
 
-#include "maths/vector_maths.h"
+#include "maths/VectorMaths.h"
 
 /*
 * ==========

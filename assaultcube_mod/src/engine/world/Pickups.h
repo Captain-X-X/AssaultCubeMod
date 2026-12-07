@@ -11,7 +11,7 @@
 #ifndef PICKUPS_H
 #define PICKUPS_H
 
-#include "maths/vector_maths.h"
+#include "maths/VectorMaths.h"
 #include "renderer/types/Transform.h"
 
 enum class PickupTypes_t : char {

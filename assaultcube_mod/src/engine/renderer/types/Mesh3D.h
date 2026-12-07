@@ -2,8 +2,8 @@
 #define CUBEVERTVESH_H
 #include "cube.h"
 #include "maths/aabb.h"
-#include "maths/vector_maths.h"
-#include "maths/matrix_maths.h"
+#include "maths/VectorMaths.h"
+#include "maths/MatrixMaths.h"
 #include "../api/gl/Texture.h"
 #include "../types/VertexData.h"
 #include "VertexAnimation.h"

@@ -366,16 +366,12 @@ void ModelRender::renderModel(Model* pModel, int anim, int varseed, float speed,
 
     Model::matrixpos = 0;
     Model::matrixstack[0] = Matrix4::Identity();
-    Model::matrixstack[0].translate(o);
-    Model::matrixstack[0].rotate_around_z((yaw+180)*RAD);
-    Model::matrixstack[0].rotate_around_y(-pitch*RAD);
+    Model::matrixstack[0] = Matrix4::Translation(Model::matrixstack[0], o);
+    Model::matrixstack[0] = Matrix4::Rotate(Model::matrixstack[0], (yaw+180), Vector3(0.0f, 0.0f, 1.0f));
+    Model::matrixstack[0] = Matrix4::Rotate(Model::matrixstack[0], (-pitch), Vector3(0.0f, 1.0f, 0.0f));
 
     if(mirror || scale != 1) {
-        Model::matrixstack[0].scale(
-            scale,
-            mirror ? -scale : scale,
-            scale
-        );
+        Model::matrixstack[0] = Matrix4::Scale(Model::matrixstack[0], Vector3(scale, mirror ? -scale : scale, scale));
     }
 
     for (size_t i = 0; i < pModel->m_meshes.size(); i++) {

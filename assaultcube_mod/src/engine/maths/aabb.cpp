@@ -1,5 +1,5 @@
 #include "aabb.h"
-#include "maths_func.h"
+#include "CubeMaths.h"
 
 void aabb_s::addMin(const vec3_t& v)
 {

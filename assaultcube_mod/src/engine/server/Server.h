@@ -425,7 +425,7 @@ extern const char *entnames[MAXENTTYPES];
 // Please update ./ac_website/htdocs/docs/introduction.html if these figures change.
 extern itemstat ammostats[NUMGUNS];
 extern itemstat powerupstats[I_ARMOUR-I_HEALTH+1];
-extern guninfo guns[NUMGUNS];
+extern WeaponInfo guns[NUMGUNS];
 extern const char *teamnames[TEAM_NUM+1];
 extern const char *teamnames_s[TEAM_NUM+1];
 
