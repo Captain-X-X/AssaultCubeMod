@@ -16,6 +16,7 @@
 #include "engine/renderer/api/gl/Shader.h"
 #include "engine/renderer/api/gl/Texture.h"
 #include "engine/renderer/render2D/Renderer2D.h"
+#include "engine/renderer/render_text.h"
 
 #include "engine/renderer/render3D/ShadowRender.h"
 #include "engine/renderer/render3D/ModelRender.h"
@@ -38,6 +39,46 @@
 #include "engine/hudgun.h"
 
 VARP(compatibilitymode, 0, 1, 1); // FIXME : find a better place to put this ?
+
+void LoadAllDefaultMaterials()
+{
+    Shader* pDefaultShader0 = g_ShaderMgr.load("bin_unix/data/shaders/gl_default2d.vert", "bin_unix/data/shaders/gl_default2d.frag", "default");
+    // Shader* pSpriteShader0 = g_ShaderMgr.load("bin_unix/data/shaders/gl_sprite.vert", "bin_unix/data/shaders/gl_sprite.frag", "gl_sprite");
+
+    Material spariteMaterial0;
+    spariteMaterial0.setColour(Vector4(1.0f, 0.0f, 1.0f, 1.0f));
+    spariteMaterial0.setShader(pDefaultShader0);
+
+    Material spariteMaterial1;
+    spariteMaterial1.setColour(Vector4(1.0f, 0.0f, 1.0f, 1.0f));
+    spariteMaterial1.setShader(pDefaultShader0);
+    
+    // renderer notexture material
+    spariteMaterial0.setName("notexture");
+    notexture = noworldtexture = g_TextureMgr.load("packages/misc/notexture.jpg");
+    spariteMaterial0.setTexture(notexture);
+    g_MaterialMgr.addMaterial(spariteMaterial0);
+
+    // hud item icons
+    spariteMaterial0.setName("items");
+    spariteMaterial0.setTexture(g_TextureMgr.load("packages/misc/items.png", 4));
+    g_MaterialMgr.addMaterial(spariteMaterial0);
+
+    // hud radar icons
+    spariteMaterial0.setName("radaricons");
+    spariteMaterial0.setTexture(g_TextureMgr.load("packages/misc/radaricons.png", 3));
+    g_MaterialMgr.addMaterial(spariteMaterial0);
+
+    // hud voteicons icons
+    spariteMaterial0.setName("voteicons");
+    spariteMaterial0.setTexture(g_TextureMgr.load("packages/misc/voteicons.png", 3));
+    g_MaterialMgr.addMaterial(spariteMaterial0);
+
+    // hud scope texture
+    spariteMaterial1.setName("sniperscope");
+    spariteMaterial1.setTexture(g_TextureMgr.load("packages/misc/scope.png", 3));
+    g_MaterialMgr.addMaterial(spariteMaterial1);
+}
 
 #define initlog(s) clientlogf("init: " s)
 int main(int argc, char **argv)
@@ -73,10 +114,7 @@ int main(int argc, char **argv)
     initlog("world");
     empty_world(7, true);
 
-    initlog("window: sdl 1");
-    int usedcolorbits = 0, useddepthbits = 0, usedfsaa = 0;
-    // setupscreen(usedcolorbits, useddepthbits, usedfsaa);
-
+    initlog("window: sdl");
     windowInfo_s winfo;
     winfo.bFullScreen = false;
     winfo.iWidth = scr_w;
@@ -95,35 +133,12 @@ int main(int argc, char **argv)
 
     g_client.window.getWinEventHandler().registerRecver(&g_client.input);
 
-    // new renderer testing
-    const windowInfo_s& winfoRef = g_client.window.getWinInfo();
-    Viewport vp;
-    vp.x = 0;
-    vp.y = 0;
-    vp.width = winfoRef.iWidth;
-    vp.height = winfoRef.iHeight;
-
-    Camera2D camera2d;
-    camera2d.setViewport(vp);
-    // camera2d.setPosition(Vector3(0.0f, 0.0f, 0.0f));
-    // camera2d.setRotation(Vector3(0.0f, 0.0f, 0.0f));
-
-    Renderer2D render2d;
-    render2d.initialize(camera2d);
-
-    g_MaterialMgr.createDefault();
-
     initlog("renderer: gl");
-    gl_checkextensions();
-    gl_init(scr_w, scr_h, usedcolorbits, useddepthbits, usedfsaa);
-
-    notexture = noworldtexture = g_TextureMgr.load("packages/misc/notexture.jpg");
-    if (!notexture) {
-        fatal("could not find core textures (hint: run AssaultCube from the parent of the bin directory)");
-    }
+    gl_init(winfo);
+    LoadAllDefaultMaterials();
 
     nomodel = LoadModel("misc/gib01", -1); // FIXME: need actual placeholder model
-    if (!notexture) {
+    if (!nomodel) {
         fatal("could not find core models");
     }
 
@@ -210,21 +225,10 @@ int main(int argc, char **argv)
     preload_hudguns();
     preload_entmodels();
 
-    // initlog("docs");
-    // per_idents = false;
-    // execfile("config/docs.cfg");
-    // per_idents = true;
-
     initlog("localconnect");
     extern string clientmap;
-
     copystring(clientmap, initmap); // ac_complex for 1.0, ac_shine for 1.1, ..
-
     localconnect();
-
-    // if (initscript) {
-    //     execute(initscript);
-    // }
 
     initlog("mainloop");
 
@@ -234,11 +238,9 @@ int main(int argc, char **argv)
 
     inmainloop = true;
     // g_TextureMgr.m_mloutput = true;
-    Material* pSpriteMaterial1 = g_MaterialMgr.getMaterial("white");
-    Material mat0 = *pSpriteMaterial1;
 
     Sprite HudTestSprite;
-    HudTestSprite.setMaterial(pSpriteMaterial1);
+    HudTestSprite.setMaterial(g_MaterialMgr.getMaterial("white"));
     HudTestSprite.addRect(10.0f, 10.0f, 100.0f, 100.0f, Vector4(1.0f, 0.0f, 0.0f, 1.0f));
     HudTestSprite.addRect(20.0f, 20.0f, 80.0f, 80.0f, Vector4(0.0f, 1.0f, 0.0f, 1.0f));
     HudTestSprite.addRect(30.0f, 30.0f, 60.0f, 60.0f, Vector4(0.0f, 0.0f, 1.0f, 1.0f));
@@ -249,6 +251,15 @@ int main(int argc, char **argv)
     //     // printf("name: %s, code: %d, action = %s, action2 = %s\n", keyms[i].name, keyms[i].code, keyms[i].actions[0], keyms[i].actions[1]);
     //     printf("name: %s, action1: %s, action3: %s\n", keyms[i].name, keyms[i].actions[0], keyms[i].actions[2]);
     // }
+
+    extern Renderer2D g_Render2d;;
+
+    g_FontMgr.load("bin_unix/data/config/defaultfont.scr");
+
+    font* defaultFont = g_FontMgr.getFont("defaultfont");
+
+    std::string TestText1 = "AssaultCube: Engine Upgrade!";
+    int TestText1Width = GetTextWidth(TestText1, defaultFont);
 
     while (!g_client.window.shouldClose()) {
         g_client.window.update();
@@ -304,15 +315,26 @@ int main(int argc, char **argv)
             gl_drawframe(winfo.iWidth, winfo.iHeight, clod, fps);
         }
 
-        render2d.begin();
-        render2d.submitMesh(HudTestSprite.getMesh(), pSpriteMaterial1);
-        render2d.end();
-        render2d.flush();
+        // SubmitRectCMD(200.0f, 10.0f, 100.0f, 100.0f, 0.0f, Vector4(1.0f, 1.0f, 1.0f, 1.0f), g_MaterialMgr.getMaterial("default"));
+
+        SubmitTextRectCMD("This is a test draw string!", TestText1Width * 0.4f, 0.0f, 0.4f, 0.4f, Vector4(1.0f, 0.0f, 1.0f, 1.0f), defaultFont);
+        SubmitTextRectCMD("AssaultCube: Engine Upgrade!", 0.0f, (GetTextHeight(defaultFont) * 0.4f), 0.4f, 0.4f, Vector4(1.0f, 0.0f, 1.0f, 1.0f), defaultFont);
+
+
+        g_Render2d.begin();
+        // g_Render2d.submitMesh(HudTestSprite.getMesh(), g_MaterialMgr.getMaterial("white"));
+        // g_Render2d.submitMesh(HudTestSprite.getMesh(), pSpriteMaterial1);
+        SubmitRectCMD(200.0f, 10.0f, 100.0f, 100.0f, 0.0f, Vector4(1.0f, 0.0f, 1.0f, 1.0f), g_MaterialMgr.getMaterial("white"));
+        // SubmitRectCMD(200.0f, 10.0f, 100.0f, 100.0f, 0.0f, Vector4(1.0f, 0.0f, 1.0f, 1.0f), pSpriteMaterial1);
+        // SubmitRectCMD(200.0f, 110.0f, 100.0f, 100.0f, 0.0f, Vector4(0.0f, 1.0f, 1.0f, 1.0f), pSpriteMaterial1);
+        // SubmitRectCMD(200.0f, 210.0f, 100.0f, 100.0f, 0.0f, Vector4(1.0f, 1.0f, 0.0f, 1.0f), pSpriteMaterial1);
+        g_Render2d.end();
+        g_Render2d.flush();
+
         
         g_client.window.swapBuffers();
     }
     
-    // render2d.shutdown();
     g_TextureMgr.shutdown();
     g_MaterialMgr.shutdown();
 

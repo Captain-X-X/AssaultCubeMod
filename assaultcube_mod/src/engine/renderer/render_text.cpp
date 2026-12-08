@@ -1,30 +1,205 @@
-// rendertext.cpp: font rendering
-
-#include "cube.h"
+#include "pch.h"
 #include "render_text.h"
 #include "client/Client.h"
 
-extern GLenum texformat(int bpp);
-
 int VIRTW;
 bool ignoreblinkingbit = false; // for remote-n-temp override of '\fb'
-static hashtable<const char *, font> fonts;
 static font *fontdef = NULL;
-
 font *curfont = NULL;
 
 VARP(allowblinkingtext, 0, 0, 1); // if you're so inclined
 VARP(__fontsetting, 0, 0, 2);
 
+/*
+* ==========
+* 
+* ==========
+*/
+FontManager g_FontMgr;
+FontManager::FontManager()
+{
+
+}
+
+FontManager::~FontManager()
+{
+
+}
+
+void FontManager::initilize()
+{
+
+}
+
+void FontManager::shutdown()
+{
+    std::unordered_map<std::string, font> emptyFonts;
+    m_fonts.swap(emptyFonts);
+}
+
+font* FontManager::addFont(const font& ffont, const std::string& name)
+{
+    if (name.empty()) {
+        return nullptr;
+    }
+    if (ffont.name.empty()) {
+        return nullptr;
+    }
+    font* result = getFont(name);
+    if (result != nullptr) {
+        return result;
+    }
+    
+    if (!ffont.material) {
+        return nullptr;
+    }
+    m_fonts[name] = ffont;
+    printf("font added: %s\n", name.c_str());
+    return &m_fonts[name];
+}
+
+font* FontManager::getFont(const std::string& name)
+{
+    if (m_fonts.find(name) != m_fonts.end()) {
+        return &m_fonts[name];
+    }
+    return nullptr;
+}
+
+void FontManager::load(const std::string& fontFile)
+{
+    std::ifstream fileIn(fontFile, std::ios::in);
+    if (!fileIn.is_open()) {
+        return;
+    }
+
+    std::string btext;
+    char charCode = 0;
+    std::string fontTexture;
+
+    int xOffset = 0;
+    int yOffset = 0;
+    int wOffset = 0;
+    int hOffset = 0;
+
+    font ffont;
+    ffont.sizeMaxCache = -1;
+
+    while (fileIn >> btext) {
+        if (btext[0] == ';') {
+            continue;
+        }
+
+        if (btext == "fntname") {
+            fileIn >> ffont.name;
+            continue;
+        }
+
+        if (btext == "fntscale") {
+            fileIn >> ffont.defaultw >> ffont.defaulth >> 
+                ffont.offsetx >> ffont.offsety >> ffont.offsetw >> ffont.offseth;
+                printf("offset x=%d, x=%d, x=%d, x=%d, x=%d, x=%d\n"
+                    , ffont.defaultw, ffont.defaulth
+                    , ffont.offsetx, ffont.offsety
+                    , ffont.offsetw, ffont.offseth
+                );
+            continue;
+        }
+
+        if (btext == "fchr") {
+            fileIn >> charCode >> xOffset >> yOffset >> wOffset >> hOffset;
+            font::charinfo charInfo;
+            charInfo.code = charCode;
+            charInfo.x = xOffset;
+            charInfo.y = yOffset;
+            charInfo.w = wOffset ? wOffset : ffont.defaultw;;
+            charInfo.h = hOffset ? hOffset : ffont.defaulth;
+
+            ffont.chars.push_back(charInfo);
+            printf("fchr offset: x=%d, y=%d, w=%d, h=%d\n", xOffset, yOffset, wOffset, hOffset);
+            continue;
+        }
+
+        if (btext == "fnttexture") {
+            fileIn >> fontTexture;
+            continue;
+        }
+    }
+
+    Material fontMaterial;
+    fontMaterial.setName(ffont.name+"_material");
+    fontMaterial.setTexture(g_TextureMgr.load(fontTexture));
+    fontMaterial.setShader(g_ShaderMgr.get("default"));
+    ffont.material = g_MaterialMgr.addMaterial(fontMaterial);
+    fileIn.close();
+    m_fonts[ffont.name] = ffont;
+    printf("font: %s loaded. num chars: %ld\n", ffont.name.c_str(), ffont.chars.size());
+}
+
+/*
+* ==========
+* calculate the max char height and cache it in the font so it can be called in a hot loop with as little
+*  over head as possible.
+* ==========
+*/
+int GetTextHeight(font* ffont)
+{
+    if (!ffont) {
+        return 0;
+    }
+    if (ffont->sizeMaxCache > -1) {
+        return ffont->sizeMaxCache;
+    } 
+    int sizeMax = -1;
+    for (size_t i = 0; i < ffont->chars.size(); i++) {
+        if (ffont->chars[i].h > sizeMax) {
+            sizeMax = (int)ffont->chars[i].h;
+        }
+    }
+    ffont->sizeMaxCache = sizeMax;
+    return sizeMax;
+}
+
+/*
+* ==========
+* calculate width of a string. this is a rather expensive function so cache where you can.
+*  if possible: optimize this when you can.
+* ==========
+*/
+int GetTextWidth(const std::string& text, font* ffont)
+{
+    if (!ffont) {
+        return 0;
+    }
+    int sizeMax = 0;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] == ' ') {
+            sizeMax+=ffont->defaultw;
+        }
+        for (size_t j = 0; j < ffont->chars.size(); j++) {
+            if (text[i] == ffont->chars[j].code) {
+                sizeMax+=ffont->chars[j].w;
+            }
+        }
+    }
+    return sizeMax;
+}
+
+
 void newfont(char *name, char *tex, int *defaultw, int *defaulth, int *offsetx, int *offsety, int *offsetw, int *offseth)
 {
-    font* f = fonts.access(name);
-    if(!f) {
-        name = newstring(name);
-        f = &fonts[name];
-        f->name = name;
+    font* f = g_FontMgr.getFont(name);
+    if (!f) {
+        std::string fontName(name);
+        Material fontMaterial;
+        fontMaterial.setName(fontName);
+        fontMaterial.setTexture(g_TextureMgr.load(tex));
+
+        font ffont;
+        ffont.name = fontName;
+        ffont.material = g_MaterialMgr.addMaterial(fontMaterial);;
+        f = g_FontMgr.addFont(ffont, name);
     }
-    f->tex = g_TextureMgr.load(tex);
     f->chars.clear();
     f->defaultw = *defaultw;
     f->defaulth = *defaulth;
@@ -71,7 +246,7 @@ void newsetfont(const char *name)
 
 bool setfont(const char *name)
 {
-    font *f = fonts.access(name);
+    font *f = g_FontMgr.getFont(name);
     if(!f) return false;
     int v = -1;
     if(strcmp(name, "default")==0)
@@ -88,7 +263,7 @@ COMMANDN(setfont, newsetfont, "s");
 
 font *getfont(const char *name)
 {
-    return fonts.access(name);
+    return g_FontMgr.getFont(name);
 }
 
 static std::vector<font*> fontstack;
@@ -142,10 +317,10 @@ int draw_char(font &f, font::charinfo &info, int charcode, int x, int y)
     glBindTexture(GL_TEXTURE_2D, f.tex->id);
     glBegin(GL_QUADS);
 */
-    float tc_left    = (info.x + f.offsetx) / float(f.tex->getWidth());
-    float tc_top     = (info.y + f.offsety) / float(f.tex->getHeight());
-    float tc_right   = (info.x + info.w + f.offsetw) / float(f.tex->getWidth());
-    float tc_bottom  = (info.y + info.h + f.offseth) / float(f.tex->getHeight());
+    float tc_left    = (info.x + f.offsetx) / float(f.material->getTexture()->getWidth());
+    float tc_top     = (info.y + f.offsety) / float(f.material->getTexture()->getHeight());
+    float tc_right   = (info.x + info.w + f.offsetw) / float(f.material->getTexture()->getWidth());
+    float tc_bottom  = (info.y + info.h + f.offseth) / float(f.material->getTexture()->getHeight());
 
     glTexCoord2f(tc_left,  tc_top   ); glVertex2f(x,          y);
     glTexCoord2f(tc_right, tc_top   ); glVertex2f(x + info.w, y);
@@ -164,7 +339,6 @@ static int draw_char(int c, int x, int y)
     }
     return 0;
 }
-
 
 //stack[sp] is current color index
 static void text_color(char c, char *stack, int size, int &sp, bvec color, int a)
@@ -249,16 +423,14 @@ void text_endcolumns()
 #define TABALIGN(x) ((((x)+PIXELTAB)/PIXELTAB)*PIXELTAB)
 
 #define TEXTGETCOLUMN \
-    if(columns && col<columns->length()) \
-    { \
+    if(columns && col<columns->length()) { \
         colx += (*columns)[col++]; \
         x = colx; \
     } \
     else x = TABALIGN(x);
 
 #define TEXTSETCOLUMN \
-    if(columns) \
-    { \
+    if(columns) { \
         while(col>=columns->length()) columns->add(0); \
         int w = TABALIGN(x) - colx; \
         w = max(w, (*columns)[col]); \
@@ -273,8 +445,7 @@ void text_endcolumns()
 #define TEXTSKELETON \
     int y = 0, x = 0, col = 0, colx = 0;\
     int i;\
-    for(i = 0; str[i]; i++)\
-    {\
+    for(i = 0; str[i]; i++) { \
         TEXTINDEX(i)\
         int c = str[i];\
         if(c=='\t')      { TEXTTAB(i); TEXTWHITE(i) }\
@@ -298,15 +469,13 @@ void text_endcolumns()
                 if(x + w >= maxwidth && j!=0) { TEXTLINE(j-1) x = 0; y += FONTH; }\
                 TEXTWORD\
             }\
-            else\
-            { TEXTCHAR(i) }\
+            else { TEXTCHAR(i) }\
         }\
     }
 
 //all the chars are guaranteed to be either drawable or color commands
 #define TEXTWORDSKELETON \
-                for(; j <= i; j++)\
-                {\
+                for(; j <= i; j++) { \
                     TEXTINDEX(j)\
                     int c = str[j];\
                     if(c=='\f') { if(str[j+1]) { j++; TEXTCOLOR(j) }}\
@@ -394,8 +563,8 @@ void draw_text(const char *str, int left, int top, int r, int g, int b, int a, i
     bvec color(r, g, b);
     int colorpos = 0, cx = INT_MIN, cy = 0, cc = ' ';
     colorstack[0] = 'c'; //indicate user color
-    glBlendFunc(GL_SRC_ALPHA, curfont->tex->getBytesPerPixle()==32 ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
-    glBindTexture(GL_TEXTURE_2D, curfont->tex->getId());
+    glBlendFunc(GL_SRC_ALPHA, curfont->material->getTexture()->getBytesPerPixle()==32 ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
+    glBindTexture(GL_TEXTURE_2D, curfont->material->getTexture()->getId());
     glBegin(GL_QUADS);
     glColor4ub(color.x, color.y, color.z, a);
     TEXTSKELETON
@@ -404,7 +573,7 @@ void draw_text(const char *str, int left, int top, int r, int g, int b, int a, i
     {
         if(cx == INT_MIN) { cx = x; cy = y; }
         if(maxwidth != -1 && cx >= maxwidth) { cx = 0; cy += FONTH; }
-        int cw = curfont->chars.size() > (cc-33) ? curfont->chars[cc-33].w + 1 : curfont->defaultw;
+        int cw = static_cast<int>(curfont->chars.size()) > (cc-33) ? curfont->chars[cc-33].w + 1 : curfont->defaultw;
         rendercursor(left+cx, top+cy, cw);
     }
 #undef TEXTINDEX
@@ -418,7 +587,7 @@ void draw_text(const char *str, int left, int top, int r, int g, int b, int a, i
 
 void reloadfonts()
 {
-    enumerate(fonts, font, f,
-        if(!g_TextureMgr.reload(*f.tex)) fatal("failed to reload font texture");
-    );
+    // enumerate(fonts, font, f,
+    //     if(!g_TextureMgr.reload(*f.tex)) fatal("failed to reload font texture");
+    // );
 }

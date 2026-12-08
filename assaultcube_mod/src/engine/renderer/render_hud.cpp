@@ -21,6 +21,28 @@
 
 extern int mapdims[8];
 
+Vector4 ConvertToNewOrthoViewMatrix(float x, float y, float w, float h)
+{
+    Vector4 v4;
+    // const float oldW = g_client.window.getWinInfo().iWidth * 1800.0f / g_client.window.getWinInfo().iHeight;
+    const float oldW = VIRTW;
+    const float oldH = 1800.0f;
+
+    v4.x = x;
+    v4.y = y;
+    v4.z = w;
+    v4.w = h;
+
+    v4.x *= g_client.window.getWinInfo().iWidth / oldW;
+    v4.y *= g_client.window.getWinInfo().iHeight / oldH;
+    v4.z *= g_client.window.getWinInfo().iWidth / oldW;
+    v4.w *= g_client.window.getWinInfo().iHeight / oldH;
+    // printf("(OLD) x = %.2f, y = %.2f, w = %.2f, h = %.2f\n", x, y, scale, scale);
+    // printf("(NEW) x = %.2f, y = %.2f, w = %.2f, h = %.2f\n", v4.x, v4.y, v4.z, v4.w);
+        
+    return v4;
+}
+
 void drawicon(Texture* tex, float x, float y, float s, int col, int row, float ts)
 {
     if (tex && tex->getWidth() == tex->getHeight()) {
@@ -37,30 +59,46 @@ inline void turn_on_transparency(int alpha = 255)
 
 void drawequipicon(float x, float y, int col, int row, float blend)
 {
-    static Texture *tex = NULL;
-    if (!tex) {
-        tex = g_TextureMgr.load("packages/misc/items.png", 4);
-    }
-    if(tex) {
+    Material* pMaterial = g_MaterialMgr.getMaterial("items");
+    if (g_RenderBackend == RendererBackend_t::GL_LEGACY) {
         turn_on_transparency();
-        drawicon(tex, x, y, 120, col, row, 1/4.0f);
+        drawicon(pMaterial->getTexture(), x, y, 120, col, row, 1/4.0f);
         glDisable(GL_BLEND);
+    }
+    else {
+        float ts = 1/4.0f;
+        float s = 120.0f;
+        Vector4 conver = ConvertToNewOrthoViewMatrix(x, y, s, s);
+        SubmitRectIconCMD(conver.x, conver.y, conver.z, ts*col, ts*row, ts, 0.0f, Vector4(1.0f, 1.0f, 1.0f, 1.0f), pMaterial);
     }
 }
 
 VARP(radarentsize, 4, 12, 64);
 
 void drawradaricon(float x, float y, float s, int col, int row)
-{
-    static Texture *tex = NULL;
-    if (!tex) {
-        tex = g_TextureMgr.load("packages/misc/radaricons.png", 3);
-    }
-    if(tex) {
+{ // new 2d renderer update: this needs some work...
+    Material* pMaterial = g_MaterialMgr.getMaterial("radaricons");
+    // if (g_RenderBackend == RendererBackend_t::GL_LEGACY) {
         glEnable(GL_BLEND);
-        drawicon(tex, x, y, s, col, row, 1/4.0f);
+        drawicon(pMaterial->getTexture(), x, y, s, col, row, 1/4.0f);
         glDisable(GL_BLEND);
-    }
+    // }
+    // else {
+    //     printf("radar ent: x = %.2f, y = %.2f, s = %.2f\n", x, y, s);
+    //     // void quad(GLuint tex, float x, float y, float s, float tx, float ty, float tsx, float tsy)
+    //     float ts = 1/4.0f;
+    //     Vector4 conver = ConvertToNewOrthoViewMatrix(x, y, s, s);
+    //     SubmitRectIconCMD(
+    //         conver.x, conver.y, 
+    //         conver.z, 
+    //         ts*col,
+    //         ts*row,
+    //         ts,
+    //         0.0f,
+    //         Vector4(1.0f, 1.0f, 1.0f, 1.0f), 
+    //         pMaterial
+    //     );
+    // }
 }
 
 void drawctficon(float x, float y, float s, int col, int row, float ts, int alpha)
@@ -90,16 +128,23 @@ void drawctficon(float x, float y, float s, int col, int row, float ts, int alph
 
 void drawvoteicon(float x, float y, int col, int row, bool noblend)
 {
-    static Texture *tex = NULL;
-    if (!tex) {
-        tex = g_TextureMgr.load("packages/misc/voteicons.png", 3);
-    }
-    if (tex) {
-        if(noblend) glDisable(GL_BLEND);
-        else turn_on_transparency(); // if(transparency && !noblend)
-        drawicon(tex, x, y, 240, col, row, 1/2.0f);
-        if(noblend) glEnable(GL_BLEND);
-    }
+    Material* pMaterial = g_MaterialMgr.getMaterial("voteicons");
+    // if (g_RenderBackend == RendererBackend_t::GL_LEGACY) {
+        if (noblend) {
+            glDisable(GL_BLEND);
+        }
+        else {
+            turn_on_transparency(); // if(transparency && !noblend)
+        }
+        drawicon(pMaterial->getTexture(), x, y, 240, col, row, 1/2.0f);
+        if (noblend) glEnable(GL_BLEND);
+    // }
+    // else {
+    //     float ts = 1/2.0f;
+    //     float s = 240.0f;
+    //     Vector4 conver = ConvertToNewOrthoViewMatrix(x, y, s, s);
+    //     SubmitRectIconCMD(conver.x, conver.y, conver.z, ts*col, ts*row, ts, 0.0f, Vector4(1.0f, 1.0f, 1.0f, 1.0f), pMaterial);
+    // }
 }
 
 VARP(crosshairsize, 0, 15, 50);

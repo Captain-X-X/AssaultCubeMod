@@ -18,33 +18,39 @@ void Mesh2D::allocMeshSize(size_t verts, size_t indis)
     m_indices.resize(indis);
 }
 
-void Mesh2D::mergeMesh(Mesh2D& mesh, class Material* bakeMaterial)
+void Mesh2D::mergeMesh(const Mesh2D& mesh, class Material* bakeMaterial)
 {
-    std::vector<VertexData2D>& vertexData = mesh.getVertices();
-    std::vector<unsigned int>& indexData = mesh.getIndices();
+    const std::vector<VertexData2D>& vertexData = mesh.getVertices();
+    const std::vector<unsigned int>& indexData = mesh.getIndices();
 
     if (vertexData.empty()) {
         printf("Mesh2D Merge: mesh has no vertices!\n");
+        return;
     }
-    else {
-        size_t vertStart = m_vertices.size();
-        m_vertices.insert(
-            m_vertices.end(),
-            vertexData.begin(),
-            vertexData.end()
-        );
 
-        if (bakeMaterial != nullptr) {
-            for (size_t i = vertStart; i < m_vertices.size(); i++) {
-                m_vertices[i].colour = bakeMaterial->colour;
-            }
+    size_t vertStart = m_vertices.size();
+    
+    m_vertices.insert(
+        m_vertices.end(),
+        vertexData.begin(),
+        vertexData.end()
+    );
+    
+    if (bakeMaterial != nullptr) {
+        for (size_t i = vertStart; i < m_vertices.size(); i++) {
+            m_vertices[i].colour = bakeMaterial->getColour();
         }
     }
 
-    size_t baseIndexOffset = m_indices.size();
-    m_indices.reserve(baseIndexOffset + indexData.size());
-    for (size_t i = 0; i < indexData.size(); i++) {
-        m_indices.push_back(indexData[i] + baseIndexOffset);
+    if (indexData.empty() == false) {
+        m_indices.reserve(indexData.size());
+        if (m_indices.empty()) {
+            m_indices.insert(m_indices.end(), indexData.begin(), indexData.end());
+            return;
+        }
+        for (size_t i = 0; i < indexData.size(); i++) {
+            m_indices.push_back(indexData[i] + vertStart);
+        }
     }
 }
 

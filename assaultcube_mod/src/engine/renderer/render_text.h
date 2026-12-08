@@ -1,3 +1,8 @@
+/*
+* ==========
+* font rendering... needs some work doing
+* ==========
+*/
 #ifndef RENDERTEXT_H
 #define RENDERTEXT_H
 #include "cube.h"
@@ -8,19 +13,17 @@ struct font
     struct charinfo
     {
         short x, y, w, h;
+        char code;
     };
 
-    struct utf8charinfo : charinfo
-    {
-        int code;
-    };
-
-    char *name;
-    Texture *tex;
+    std::string name;
+    Material* material;
     std::vector<charinfo> chars;
     int defaultw, defaulth;
     int offsetx, offsety, offsetw, offseth;
     int skip;
+
+    int sizeMaxCache;
 };
 
 #define VIRTH 1800
@@ -31,6 +34,50 @@ extern int VIRTW; // virtual screen size for text & HUD
 extern bool ignoreblinkingbit;
 extern font *curfont;
 
+/*
+* ==========
+* 
+* ==========
+*/
+class FontManager
+{
+private:
+    std::unordered_map<std::string, font> m_fonts;
+
+public:
+    FontManager();
+    ~FontManager();
+
+    void initilize(); // loads default fonts
+    void shutdown();
+
+    font* addFont(const font& ffont, const std::string& name);
+    font* getFont(const std::string& name);
+
+    void load(const std::string& fontFile);
+};
+extern FontManager g_FontMgr;
+
+/*
+* ==========
+* calculate the max char height and cache it in the font so it can be called in a hot loop with as little
+*  over head as possible.
+* ==========
+*/
+int GetTextHeight(font* ffont);
+
+/*
+* ==========
+* calculate width of a string. this is a rather expensive function so cache where you can.
+* ==========
+*/
+int GetTextWidth(const std::string& text, font* ffont);
+
+/*
+* ==========
+* 
+* ==========
+*/
 extern void initfont();
 extern bool setfont(const char *name);
 extern font *getfont(const char *name);

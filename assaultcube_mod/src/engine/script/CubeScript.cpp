@@ -2,16 +2,18 @@
 #include "cube.h"
 #include "CubeScript.h"
 
+#include "renderer/api/gl/glutil.h"
+
 /*
 * ==========
 * RENDERER SCRIPT EXPORT
 * ==========
 */
-bool hasext(const char *exts, const char *ext);
+// bool hasext(const char *exts, const char *ext);
 void glext(char *ext) 
 {
     const char *exts = (const char *)glGetString(GL_EXTENSIONS);
-    intret(hasext(exts, ext) ? 1 : 0);
+    intret(GL_HasExtension(exts, ext) ? 1 : 0);
 }
 COMMAND(glext, "s");
 

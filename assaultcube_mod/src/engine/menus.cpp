@@ -371,7 +371,7 @@ void mitemimagemanual::render(int x, int y, int w)
                 *re = '\0';
                 x += text_width(l);
                 l = re + 2;
-                pushfont(altfont->name);
+                pushfont(altfont->name.c_str());
                 draw_textf("%c", x, y, re[1]);
                 popfont();
             }

@@ -23,14 +23,11 @@ typedef unsigned int materialHandle;
 */
 class Material
 {
-protected:
-    std::string m_name;
-    int m_id; // set by handler 
-
-public:
-    Texture* pTexture0;
-    Vector4 colour;
-    Shader* m_pShader;
+private:
+    std::string     m_name;
+    Shader*         m_pShader;
+    Texture*        m_pTexture;
+    Vector4         m_colour;
 
 public:
     Material();
@@ -38,16 +35,17 @@ public:
     virtual ~Material();
 
     void setName(const std::string& name);
-    void setTexture0(Texture* tex0);
-    void setColour(const Vector4& col);
     void setShader(Shader* pShader);
+    void setTexture(Texture* pTexture);
+    void setColour(const Vector4& colour);
 
     // getters
     bool hasTexture() const;
     bool isValid() const;
     const std::string& getName() const;
-    const int getid() const; // returns -1 if there is not a valid id
-    Shader* getShader() { return m_pShader; }
+    Shader* getShader();
+    Texture* getTexture();
+    const Vector4& getColour() const;
 };
 
 /*

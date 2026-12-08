@@ -25,7 +25,7 @@ Shader::Shader()
 
 Shader::~Shader()
 {
-    destroy();
+    // destroy();
 }
 
 bool Shader::load(const std::string& vertFile, const std::string& fragFile)
@@ -122,6 +122,14 @@ void Shader::setInt(const std::string& name, int value)
     glUniform1i(getUniform(name), value);
 }
 
+void Shader::setInt(const std::string& name, int* value, int size)
+{
+    if (size < 0) {
+        return;
+    }
+    glUniform1iv(getUniform(name), size, value);
+}
+
 void Shader::setFloat(const std::string& name, float value)
 {
     glUniform1f(getUniform(name), value);
@@ -160,4 +168,73 @@ void Shader::setMat4(const std::string& name, const mat4_t& value)
 unsigned int Shader::getId() const
 {
     return m_id;
+}
+
+/*
+* ==========
+* shader manager...
+*  i think all these managers should be more generic and put into the resource/ folder.
+*  .this is a VERY hot manager so we should use unordered_map with the name of the shader 
+* ==========
+*/
+ShaderManager g_ShaderMgr;
+ShaderManager::ShaderManager()
+{
+
+}
+
+ShaderManager::~ShaderManager()
+{
+    shutdown();
+}
+
+void ShaderManager::initilize()
+{
+    // load default shaders maybe??
+}
+
+void ShaderManager::shutdown()
+{
+    if (m_shaders.empty() == false) {
+        for (auto& [name, shader] : m_shaders) {
+            shader.destroy();
+        }
+        std::unordered_map<std::string, Shader> shadersEmpty;
+        m_shaders.swap(shadersEmpty);
+    }
+}
+
+
+Shader* ShaderManager::load(const std::string& vert, const std::string& frag, const std::string& name)
+{
+    if (name.empty()) {
+        return nullptr;
+    }
+
+    Shader* pShader = get(name);
+    if (pShader != nullptr) {
+        return pShader;
+    }
+    
+    Shader shader0;
+    if (shader0.load(vert, frag)) {
+        // m_shaders[name] = std::move(shader0);
+        m_shaders[name] = Shader(shader0);
+        return &m_shaders[name];
+    }
+    return nullptr;
+}
+
+Shader* ShaderManager::add(const Shader& shader, const std::string& name)
+{
+
+}
+
+// getters
+Shader* ShaderManager::get(const std::string& name)
+{
+    if (m_shaders.find(name) != m_shaders.end()) {
+        return &m_shaders[name];
+    }
+    return nullptr;
 }

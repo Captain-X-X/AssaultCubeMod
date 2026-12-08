@@ -65,7 +65,6 @@ void cleanup(char *msg) // single program exit point;
         extern void cleargamma();
         cleargamma();
     }
-    // SDL_ShowCursor(1);
     if(msg) {
         #ifdef WIN32
         MessageBox(NULL, msg, "AssaultCube fatal error", MB_OK|MB_SYSTEMMODAL|MB_ICONERROR);
@@ -73,7 +72,6 @@ void cleanup(char *msg) // single program exit point;
         printf("%s", msg);
         #endif
     }
-    // SDL_Quit();
 }
 
 void quit() // normal exit
@@ -120,16 +118,6 @@ bool initwarning(const char *desc, int level, int type)
     }
     return false;
 }
-
-// void inputgrab(bool on)
-// {
-// #ifndef WIN32
-//     if(!(screen->flags & SDL_FULLSCREEN)) SDL_WM_GrabInput(SDL_GRAB_OFF);
-//     else
-// #endif
-//     SDL_WM_GrabInput(on ? SDL_GRAB_ON : SDL_GRAB_OFF);
-//     SDL_ShowCursor(on ? SDL_DISABLE : SDL_ENABLE);
-// }
 
 void setfullscreen(bool enable)
 {
@@ -205,16 +193,9 @@ void resetgl()
     }
     
     const windowInfo_s& winfo = g_client.window.getWinInfo();
-    gl_init(
-        winfo.iWidth, 
-        winfo.iHeight, 
-        winfo.iColourBits, 
-        winfo.iDepthBits, 
-        winfo.iFSAA
-    );
+    gl_init(winfo);
 
     extern void reloadfonts();
-    // extern void reloadtextures();
     c2skeepalive();
     if(!g_TextureMgr.reload(*notexture) ||
        !g_TextureMgr.reload("packages/misc/startscreen.png"))
@@ -272,22 +253,15 @@ void fpsrange(int *low, int *high)
 }
 COMMAND(fpsrange, "ii");
 
-// void keyrepeat(bool on)
+// bool interceptkey(int sym)
 // {
-//     SDL_EnableKeyRepeat(on ? SDL_DEFAULT_REPEAT_DELAY : 0,
-//                              SDL_DEFAULT_REPEAT_INTERVAL);
+//     return g_client.input.isKeyDown(sym);
 // }
-
-bool interceptkey(int sym)
-{
-    return g_client.input.isKeyDown(sym);
-}
 
 void togglegrab()
 {
     // g_client.input.grabInput();
 }
-
 COMMAND(togglegrab, "");
 
 
@@ -326,33 +300,34 @@ void connectprotocol(char *protocolstring, string &servername, int &serverport, 
     if(!len) { conoutf("\f3bad commandline syntax", protocolstring); return; }
     copystring(servername, p, min(len+1, MAXSTRLEN));
     direct_connect = true;
-    if(*c && *c==':')
-    {
+    if (*c && *c==':') {
         c++; p = c; len = 0;
-        while(*c && *c!='/' && *c!='?') { len++; c++; }
-        if(len)
-        {
+        while (*c && *c!='/' && *c!='?') {
+            len++;
+            c++;
+        }
+        if(len) {
             copystring(sp, p, min(len+1, MAXSTRLEN));
             serverport = atoi(sp);
         }
     }
-    if(*c && *c=='/') c++;
-    if(!*c || *c!='?') return;
-    do
-    {
+    if (*c && *c=='/') {
+        c++;
+    }
+    if (!*c || *c!='?') {
+        return;
+    }
+    do {
         if(*c) c++;
-        if(!strncmp(c, "port=", 5))
-        {
+        if(!strncmp(c, "port=", 5)) {
             c += 5; p = c; len = 0;
             while(*c && *c!='&' && *c!='/') { len++; c++; }
-            if(len)
-            {
+            if(len) {
                 copystring(sp, p, min(len+1, MAXSTRLEN));
                 serverport = atoi(sp);
             }
         }
-        else if(!strncmp(c, "password=", 9))
-        {
+        else if(!strncmp(c, "password=", 9)) {
             c += 9; p = c; len = 0;
             while(*c && *c!='&' && *c!='/') { len++, c++; }
             if(len) copystring(password, p, min(len+1, MAXSTRLEN));
@@ -402,14 +377,18 @@ int getclientnum() { return player1 ? player1->clientnum : -1; }
 bool multiplayer(bool msg)
 {
     // check not correct on listen server?
-    if(curpeer && msg) conoutf(_("operation not available in multiplayer"));
-    return curpeer!=NULL;
+    if(curpeer && msg) {
+        conoutf(_("operation not available in multiplayer"));
+    }
+    return curpeer != NULL;
 }
 
 bool allowedittoggle()
 {
     bool allow = !curpeer || gamemode==1;
-    if(!allow) conoutf(_("editing in multiplayer requires coopedit mode (1)"));
+    if (!allow) {
+        conoutf(_("editing in multiplayer requires coopedit mode (1)"));
+    }
     return allow;
 }
 
@@ -421,8 +400,9 @@ VARF(throttle_decel,    0, 2, 32, throttle());
 
 void throttle()
 {
-    if(!curpeer) return;
-    // ASSERT(ENET_PEER_PACKET_THROTTLE_SCALE==32);
+    if (!curpeer) {
+        return;
+    }
     enet_peer_throttle_configure(curpeer, throttle_interval*1000, throttle_accel, throttle_decel);
 }
 
@@ -452,8 +432,7 @@ void connectserv_(const char *servername, int serverport = 0, const char *passwo
     if(watchingdemo) enddemoplayback();
     if(!clfail && cllock && searchlan<2) return;
 
-    if(connpeer)
-    {
+    if(connpeer) {
         conoutf(_("aborting connection attempt"));
         abortconnect();
     }
@@ -462,37 +441,33 @@ void connectserv_(const char *servername, int serverport = 0, const char *passwo
     ENetAddress address;
     address.port = serverport;
 
-    if(servername)
-    {
+    if(servername) {
         addserver(servername, serverport, 0);
         conoutf(_("%c2attempting to %sconnect to %c5%s%c4%s%d%c2"), CC, role==CR_DEFAULT?"":"\f8admin\f2", CC, servername, CC, address.port != CUBE_DEFAULT_SERVER_PORT?":":"", serverport, CC);
-        if(!resolverwait(servername, &address))
-        {
+        if(!resolverwait(servername, &address)) {
             conoutf(_("%c2could %c3not resolve%c2 server %c5%s%c2"), CC, CC, CC, CC, servername, CC);
             clientpassword[0] = '\0';
             connectrole = CR_DEFAULT;
             return;
         }
     }
-    else
-    {
+    else {
         conoutf(_("%c2attempting to connect over %c1LAN%c2"), CC, CC, CC);
         address.host = ENET_HOST_BROADCAST;
     }
 
-    if(!clienthost)
+    if(!clienthost) {
         clienthost = enet_host_create(NULL, 2, 3, 0, 0);
+    }
 
-    if(clienthost)
-    {
+    if(clienthost) {
         connpeer = enet_host_connect(clienthost, &address, 3, 0);
         enet_host_flush(clienthost);
         connmillis = totalmillis;
         connattempts = 0;
         if(!m_mp(gamemode)) gamemode = GMODE_TEAMDEATHMATCH;
     }
-    else
-    {
+    else {
         conoutf(_("%c2could %c3not connect%c2 to server"),CC,CC,CC);
         clientpassword[0] = '\0';
         connectrole = CR_DEFAULT;
@@ -508,7 +483,9 @@ void connectserv(char *servername, int *serverport, char *password)
 void connectadmin(char *servername, int *serverport, char *password)
 {
     modprotocol = false;
-    if(!password[0]) return;
+    if (!password[0]) {
+        return;
+    }
     connectserv_(servername, *serverport, password, CR_ADMIN);
 }
 
@@ -527,7 +504,9 @@ void modconnectserv(char *servername, int *serverport, char *password)
 void modconnectadmin(char *servername, int *serverport, char *password)
 {
     modprotocol = true;
-    if(!password[0]) return;
+    if (!password[0]) {
+        return;
+    }
     connectserv_(servername, *serverport, password, CR_ADMIN);
 }
 
@@ -544,27 +523,29 @@ void whereami()
 
 void go_to(float *x, float *y, char *showmsg)
 {
-    if(player1->state != CS_EDITING) return;
+    if (player1->state != CS_EDITING) {
+        return;
+    }
     player1->newpos.x = *x;
     player1->newpos.y = *y;
-    if(!showmsg || !*showmsg || strcmp(showmsg, "0")!=0)
+    if (!showmsg || !*showmsg || strcmp(showmsg, "0")!=0) {
         conoutf("you are going to (%.2f; %.2f)", *x, *y);
+    }
 }
 
 void disconnect(int onlyclean, int async)
 {
     bool cleanup = onlyclean!=0;
-    if(curpeer)
-    {
-        if(!discmillis)
-        {
+    if (curpeer) {
+        if (!discmillis) {
             enet_peer_disconnect(curpeer, DISC_NONE);
             enet_host_flush(clienthost);
             discmillis = totalmillis;
         }
-        if(curpeer->state!=ENET_PEER_STATE_DISCONNECTED)
-        {
-            if(async) return;
+        if (curpeer->state != ENET_PEER_STATE_DISCONNECTED) {
+            if (async) {
+                return;
+            }
             enet_peer_reset(curpeer);
         }
         curpeer = NULL;
@@ -574,8 +555,7 @@ void disconnect(int onlyclean, int async)
         cleanup = true;
     }
 
-    if(cleanup)
-    {
+    if(cleanup) {
         player1->clientnum = -1;
         player1->lifesequence = 0;
         player1->clientrole = CR_DEFAULT;
@@ -592,23 +572,23 @@ void disconnect(int onlyclean, int async)
         clienthost = NULL;
     }
 #endif
-    if(!onlyclean) localconnect();
-    if(identexists("onDisconnect"))
-    {
+    if (!onlyclean) {
+        localconnect();
+    }
+    if (identexists("onDisconnect")) {
         defformatstring(ondisconnect)("onDisconnect %d", -1);
         execute(ondisconnect);
-    }}
+    }
+}
 
 void trydisconnect()
 {
-    if(connpeer)
-    {
+    if(connpeer) {
         conoutf(_("aborting connection attempt"));
         abortconnect();
         return;
     }
-    if(!curpeer)
-    {
+    if (!curpeer) {
         conoutf(_("not connected"));
         return;
     }
@@ -624,8 +604,7 @@ void _toserver(char *text, int msg, int msgt)
     filtertext(text, text);
     trimtrailingwhitespace(text);
     if(servstate.mastermode == MM_MATCH && servstate.matchteamsize && !team_isactive(player1->team) && !(player1->team == TEAM_SPECT && player1->clientrole == CR_ADMIN)) toteam = true; // spect chat
-    if(*text)
-    {
+    if(*text) {
         if(msg == SV_TEXTME) conoutf("\f%d%s %s", toteam ? 1 : 0, colorname(player1), highlight(text));
         else conoutf("%s:\f%d %s", colorname(player1), toteam ? 1 : 0, highlight(text));
         addmsg(toteam ? msgt : msg, "rs", text);
@@ -645,12 +624,10 @@ void toserverme(char *text)
 void echo(char *text)
 {
     const char *s = strtok(text, "\n");
-    do
-    {
+    do {
         conoutf("%s", s ? s : "");
         s = strtok(NULL, "\n");
-    }
-    while(s);
+    } while(s);
 }
 
 VARP(allowhudechos, 0, 1, 1);
@@ -658,12 +635,10 @@ void hudecho(char *text)
 {
     const char *s = strtok(text, "\n");
     void (*outf)(const char *s, ...) = allowhudechos ? hudoutf : conoutf;
-    do
-    {
+    do {
         outf("%s", s ? s : "");
         s = strtok(NULL, "\n");
-    }
-    while(s);
+    } while(s);
 }
 
 void pm(char *text)
@@ -671,16 +646,14 @@ void pm(char *text)
     if(!text || !text[0]) return;
     int cn = -1;
     char digit;
-    while ((digit = *text++) != '\0')
-    {
+    while ((digit = *text++) != '\0') {
         if (digit < '0' || digit > '9') break;
         if(cn < 0) cn = 0;
         else cn *= 10;
         cn += digit - '0';
     }
     playerent *to = getclient(cn);
-    if(!to)
-    {
+    if(!to) {
         conoutf("invalid client number specified");
         return;
     }
@@ -738,15 +711,13 @@ void cleanupclient()
 {
     abortconnect();
     disconnect(1);
-    if(clienthost)
-    {
+    if(clienthost) {
         enet_host_destroy(clienthost);
         clienthost = NULL;
     }
 }
 
 // collect c2s messages conveniently
-
 vector<uchar> messages;
 
 void addmsg(int type, const char *fmt, ...)
@@ -756,31 +727,25 @@ void addmsg(int type, const char *fmt, ...)
     putint(p, type);
     int numi = 1, nums = 0;
     bool reliable = false;
-    if(fmt)
-    {
+    if(fmt) {
         va_list args;
         va_start(args, fmt);
-        while(*fmt) switch(*fmt++)
-        {
+        while(*fmt) switch(*fmt++) {
             case 'r': reliable = true; break;
-            case 'v':
-            {
+            case 'v': {
                 int n = va_arg(args, int);
                 int *v = va_arg(args, int *);
                 loopi(n) putint(p, v[i]);
                 numi += n;
                 break;
             }
-
-            case 'i':
-            {
+            case 'i': {
                 int n = isdigit(*fmt) ? *fmt++-'0' : 1;
                 loopi(n) putint(p, va_arg(args, int));
                 numi += n;
                 break;
             }
-            case 's':
-            {
+            case 's': {
                 const char *t = va_arg(args, const char *);
                 if(t) {
                     sendstring(t, p); 
@@ -821,8 +786,7 @@ void c2sinfo(playerent *d)                  // send update to the server
     if(d->clientnum<0) return;              // we haven't had a welcome message from the server yet
     if(totalmillis-lastupdate<40) return;    // don't update faster than 25fps
 
-    if(d->state==CS_ALIVE || d->state==CS_EDITING)
-    {
+    if(d->state==CS_ALIVE || d->state==CS_EDITING) {
         NetPacketBuffer q(100);
         int cn = d->clientnum,
             x = (int)(d->origin.x*DMF),          // quantize coordinates to 1/16th of a cube, between 1 and 3 bytes
@@ -868,8 +832,7 @@ void c2sinfo(playerent *d)                  // send update to the server
             b.putbits(1, noroll ? 1 : 0);
             if(!noroll) b.putbits(6, r + 32);
             b.putbits(1, novel ? 1 : 0);
-            if(!novel)
-            {
+            if(!novel) {
                 b.putbits(4, dx + 8);
                 b.putbits(4, dy + 8);
                 b.putbits(4, dz + 8);
@@ -885,8 +848,7 @@ void c2sinfo(playerent *d)                  // send update to the server
             b.putbits(1, d->scoping ? 1 : 0);
             b.putbits(1, d->shoot ? 1 : 0);
         }
-        else
-        { // classic POS packet
+        else { // classic POS packet
             putint(q, SV_POS);
             putint(q, d->clientnum);
             putuint(q, x);
@@ -905,12 +867,10 @@ void c2sinfo(playerent *d)                  // send update to the server
         d->shoot = false;
     }
 
-    if(sendmapidenttoserver || messages.length() || totalmillis-lastping>250)
-    {
+    if (sendmapidenttoserver || messages.length() || totalmillis-lastping>250) {
         NetPacketBuffer p(MAXTRANS);
 
-        if(sendmapidenttoserver) // new map
-        {
+        if(sendmapidenttoserver) { // new map
             p.reliable();
             putint(p, SV_MAPIDENT);
             putint(p, maploaded);
@@ -918,8 +878,7 @@ void c2sinfo(playerent *d)                  // send update to the server
             sendmapidenttoserver = false;
         }
         int i = 0;
-        while(i < messages.length()) // send messages collected during the previous frames
-        {
+        while (i < messages.length()) { // send messages collected during the previous frames
             int len = messages[i] | ((messages[i+1]&0x7F)<<8);
             if(p.remaining() < len) break;
             if(messages[i+1]&0x80) p.reliable();
@@ -927,8 +886,7 @@ void c2sinfo(playerent *d)                  // send update to the server
             i += 2 + len;
         }
         messages.remove(0, i);
-        if(totalmillis-lastping>250)
-        {
+        if(totalmillis-lastping>250) {
             putint(p, SV_PING);
             putint(p, totalmillis);
             lastping = totalmillis;
@@ -978,39 +936,34 @@ void sendintro()
 void gets2c()           // get updates from the server
 {
     ENetEvent event;
-    if(!clienthost || (!curpeer && !connpeer)) return;
-    if(connpeer && totalmillis/3000 > connmillis/3000)
-    {
+    if (!clienthost || (!curpeer && !connpeer)) return;
+    if (connpeer && totalmillis/3000 > connmillis/3000) {
         conoutf(_("attempting to connect..."));
         connmillis = totalmillis;
         ++connattempts;
-        if(connattempts > 3)
-        {
+        if(connattempts > 3) {
             conoutf(_("%c3could not connect to server"), CC);
             abortconnect();
             return;
         }
     }
     while(clienthost!=NULL && enet_host_service(clienthost, &event, 0)>0)
-    switch(event.type)
-    {
-        case ENET_EVENT_TYPE_CONNECT:
+    switch(event.type) {
+        case ENET_EVENT_TYPE_CONNECT: {
             disconnect(1);
             curpeer = connpeer;
             connpeer = NULL;
             connected = 1;
             conoutf(_("connected to server"));
-            if(identexists("onConnect"))
-            {
+            if(identexists("onConnect")) {
                 defformatstring(onconnect)("onConnect %d", -1);
                 execute(onconnect);
             }
             throttle();
             if(editmode) toggleedit(true);
             break;
-
-        case ENET_EVENT_TYPE_RECEIVE:
-        {
+        }
+        case ENET_EVENT_TYPE_RECEIVE: {
             // extern NetPacketQueue pktlogger;
             pktlogger.queue(event.packet);
 
@@ -1020,33 +973,25 @@ void gets2c()           // get updates from the server
             //enet_packet_destroy(event.packet);
             break;
         }
-
-        case ENET_EVENT_TYPE_DISCONNECT:
-        {
+        case ENET_EVENT_TYPE_DISCONNECT: {
             extern const char *disc_reason(int reason);
             if(event.data>=DISC_NUM) event.data = DISC_NONE;
-            if(event.peer==connpeer)
-            {
+            if(event.peer==connpeer) {
                 conoutf(_("%c3could not connect to server"), CC);
                 abortconnect();
             }
-            else
-            {
+            else {
                 if(!discmillis || event.data) conoutf(_("%c3server network error, disconnecting (%s) ..."), CC, disc_reason(event.data));
                 disconnect();
             }
             return;
         }
-
-        default:
-            break;
+        default: break;
     }
 }
 
 // for AUTH:
-
 vector<authkey *> authkeys;
-
 VARP(autoauth, 0, 1, 1);
 
 authkey *findauthkey(const char *desc)
@@ -1080,8 +1025,7 @@ void genauthkey(const char *secret)
 
 void saveauthkeys()
 {
-    if(authkeys.length())
-    {
+    if(authkeys.length()) {
         stream *f = openfile("config/auth.cfg", "w");
         if(!f) { conoutf("failed to open config/auth.cfg for writing"); return; }
         loopv(authkeys)
@@ -1114,7 +1058,7 @@ COMMANDF(auth, "s", (char *desc) { intret(tryauth(desc)); });
 
 // sendmap/getmap commands, should be replaced by more intuitive map downloading
 
-vector<char *> securemaps;
+vector<char*> securemaps;
 
 void resetsecuremaps() { securemaps.deletearrays(); }
 void securemap(char *map) { if(map) securemaps.add(newstring(map)); }
@@ -1123,11 +1067,9 @@ bool securemapcheck(const char *map, bool msg)
     if(strstr(map, "maps/")==map || strstr(map, "maps\\")==map) map += strlen("maps/");
     loopv(securemaps) if(!strcmp(securemaps[i], map))
     {
-        if(msg)
-        {
+        if(msg) {
             conoutf(_("%c3map %c4%s%c3 is secured, this means you CAN'T send, receive or overwrite it"), CC, CC, map, CC);
-            if(connected)
-            {
+            if(connected) {
                 conoutf(_("%c3if you get this error alot you or the server may be running an outdated game"), CC);
                 conoutf(_("%c3you may check for updates at %c1http://assault.cubers.net/download.html"), CC, CC);
             }
@@ -1157,8 +1099,7 @@ void sendmap(char *mapname)
     putint(p, cfgsize);
     putint(p, cfgsizegz);
     putint(p, revision);
-    if(MAXMAPSENDSIZE - p.length() < mapsize + cfgsizegz || cfgsize > MAXCFGFILESIZE)
-    {
+    if (MAXMAPSENDSIZE - p.length() < mapsize + cfgsizegz || cfgsize > MAXCFGFILESIZE) {
         conoutf(_("map %s is too large to send"), mapname);
         delete[] mapdata;
         if(cfgsize) delete[] cfgdata;
@@ -1166,8 +1107,7 @@ void sendmap(char *mapname)
     }
     p.put(mapdata, mapsize);
     delete[] mapdata;
-    if(cfgsizegz)
-    {
+    if (cfgsizegz) {
         p.put(cfgdata, cfgsizegz);
         delete[] cfgdata;
     }
@@ -1230,16 +1170,14 @@ void shiftgametime(int newmillis)
     if(!watchingdemo) { conoutf("You have to be watching a demo to change game time"); return; }
     if(newmillis > gametimemaximum) { conoutf("Invalid time specified"); return; }
 
-    if(newmillis < gamemillis)
-    {
+    if(newmillis < gamemillis) {
         // if rewinding
         if(!curdemofile || !curdemofile[0]) return;
         watchingdemo = false;
         callvote(SA_MAP, curdemofile, "-1");
         nextmillis = newmillis;
     }
-    else
-    {
+    else {
         nextmillis = newmillis - gamemillis;
     }
 }

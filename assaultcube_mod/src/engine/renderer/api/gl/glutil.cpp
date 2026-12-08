@@ -24,6 +24,15 @@ bool GL_GetCompileErrors(unsigned int shader, const char* type)
     return true;
 }
 
+bool GL_HasExtension(const char* exts, const char* ext)
+{
+    int len = strlen(ext);
+    for(const char *cur = exts; (cur = strstr(cur, ext)); cur += len) {
+        if((cur == exts || cur[-1] == ' ') && (cur[len] == ' ' || !cur[len])) return true;
+    }
+    return false;
+}
+
 unsigned int GL_CompileShader(const char* vertSrc, const char* fragSrc)
 {
     bool bCreationSuccess = true;

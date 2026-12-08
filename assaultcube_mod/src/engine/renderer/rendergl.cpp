@@ -5,26 +5,30 @@
 #include "render_hud.h"
 #include "render_cubes.h"
 // #include "render_model.h"
+#include "render_particles.h"
+#include "render_text.h"
+#include "api/gl/glutil.h"
+
+#include "render2D/Renderer2D.h"
+#include "render_text.h"
 
 // renderer 3d
 #include "render3D/Camera3D.h"
 #include "render3D/ModelRender.h"
 #include "render3D/ShadowRender.h"
 #include "Skybox.h"
-
-#include "render_particles.h"
-#include "render_text.h"
 #include "water.h"
 #include "world_render.h"
-// #include "world.h"
 #include "world_ocull.h"
 #include "world_light.h"
+
+// client
 #include "client/Client.h"
 #include "client/clientgame.h"
+
 #include "bot/bot.h"
 #include "physics.h"
 #include "entities.h"
-// #include "editing.h"
 #include "menus.h"
 #include "world/WorldEditing.h"
 
@@ -46,6 +50,9 @@ extern int numbatches;
 extern Model* loadingmodel;
 
 Camera3D g_Camera3D;
+Renderer2D g_Render2d;
+RendererBackend_t g_RenderBackend = RendererBackend_t::GL_MODERN;
+// RendererBackend_t g_RenderBackend = RendererBackend_t::GL_LEGACY;
 
 #include "types/tristrip.h"
 #include "types/ModelCache.h"
@@ -58,17 +65,6 @@ Camera3D g_Camera3D;
 extern int mapdims[8];
 
 bool hasTE = false, hasMT = false, hasMDA = false, hasDRE = false, hasstencil = false, hasST2 = false, hasSTW = false, hasSTS = false, hasAF;
-
-bool hasext(const char *exts, const char *ext)
-{
-    int len = strlen(ext);
-    for(const char *cur = exts; (cur = strstr(cur, ext)); cur += len)
-    {
-        if((cur == exts || cur[-1] == ' ') && (cur[len] == ' ' || !cur[len])) return true;
-    }
-    return false;
-}
-
 VAR(ati_mda_bug, 0, 0, 1);
 
 void gl_checkextensions()
@@ -77,54 +73,68 @@ void gl_checkextensions()
     const char *exts = (const char *)glGetString(GL_EXTENSIONS);
     const char *renderer = (const char *)glGetString(GL_RENDERER);
     const char *version = (const char *)glGetString(GL_VERSION);
-    conoutf("Renderer: %s (%s)", renderer, vendor);
-    conoutf("Driver: %s", version);
+    printf("Renderer: %s (%s)\n", renderer, vendor);
+    printf("Driver: %s\n", version);
 
-    if(hasext(exts, "GL_EXT_texture_env_combine") || hasext(exts, "GL_ARB_texture_env_combine")) hasTE = true;
-    else conoutf("WARNING: cannot use overbright lighting, using old lighting model!");
+    if (GL_HasExtension(exts, "GL_EXT_texture_env_combine") || GL_HasExtension(exts, "GL_ARB_texture_env_combine")) {
+        hasTE = true;
+    }
+    else {
+        printf("WARNING: cannot use overbright lighting, using old lighting model!n");
+    }
 
-    if(hasext(exts, "GL_ARB_multitexture")) {
+    if(GL_HasExtension(exts, "GL_ARB_multitexture")) {
         hasMT = true;
     }
 
-    if(hasext(exts, "GL_EXT_multi_draw_arrays")) {
+    if(GL_HasExtension(exts, "GL_EXT_multi_draw_arrays")) {
         hasMDA = true;
-
-        if(strstr(vendor, "ATI")) ati_mda_bug = 1;
+        if(strstr(vendor, "ATI")) {
+            ati_mda_bug = 1; 
+        }
     }
 
-    if(hasext(exts, "GL_EXT_draw_range_elements")) {
+    if(GL_HasExtension(exts, "GL_EXT_draw_range_elements")) {
         hasDRE = true;
     }
 
-    if(hasext(exts, "GL_EXT_stencil_two_side")) {
+    if(GL_HasExtension(exts, "GL_EXT_stencil_two_side")) {
         hasST2 = true;
     }
 
-    if(hasext(exts, "GL_ATI_separate_stencil")) {
+    if(GL_HasExtension(exts, "GL_ATI_separate_stencil")) {
         hasSTS = true;
     }
 
-    if(hasext(exts, "GL_EXT_stencil_wrap")) hasSTW = true;
+    if(GL_HasExtension(exts, "GL_EXT_stencil_wrap")) {
+        hasSTW = true;
+    }
 
-    if(hasext(exts, "GL_EXT_texture_filter_anisotropic")) {
+    if(GL_HasExtension(exts, "GL_EXT_texture_filter_anisotropic")) {
        GLint val;
        glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &val);
        hwmaxaniso = val;
        hasAF = true;
     }
 
-    if(!hasext(exts, "GL_ARB_fragment_program"))
-    {
+    if(!GL_HasExtension(exts, "GL_ARB_fragment_program")) {
         // not a required extension, but ensures the card has enough power to do reflections
         extern int waterreflect, waterrefract;
         waterreflect = waterrefract = 0;
     }
 }
 
-void gl_init(int w, int h, int bpp, int depth, int fsaa)
+bool gl_init(const windowInfo_s& winfo)
 {
-    glViewport(0, 0, w, h);
+    gl_checkextensions();
+
+    Viewport vp;
+    vp.x = 0;
+    vp.y = 0;
+    vp.width = winfo.iWidth;
+    vp.height = winfo.iHeight;
+    
+    glViewport(vp.x, vp.y, vp.width, vp.height);
     glClearDepth(1.0);
     glDepthFunc(GL_LESS);
     glEnable(GL_DEPTH_TEST);
@@ -144,6 +154,145 @@ void gl_init(int w, int h, int bpp, int depth, int fsaa)
     inittmus();
 
     resetcamera();
+
+    // new renderer testing
+
+    // setup 2d camera and renderer
+    Camera2D camera2d;
+    camera2d.setViewport(vp);
+    g_Render2d.initialize(camera2d);
+
+    // setup materials
+    g_MaterialMgr.createDefault();
+    printf("renderer init!\n");
+
+    return true;
+}
+
+void SubmitRectCMD(float x, float y, float w, float h, float rot_noradians, const Vector4& tint, Material* material)
+{
+    BufferMeshDrawData_s* pDrawBuffer = g_Render2d.allocMeshSpace(4, 6, material);
+    Mesh2D* pMesh = g_Render2d.get2DDrawMesh();
+    pDrawBuffer->pMeshData = pMesh;
+    unsigned int vertBase = pMesh->vertexCount();
+    const float x1 = x;
+    const float y1 = y;
+    const float x2 = x + w;
+    const float y2 = y + h;
+    pMesh->addVertex(x1, y1, 0.0f, 0.0f, tint);
+    pMesh->addVertex(x1, y2, 0.0f, 1.0f, tint);
+    pMesh->addVertex(x2, y2, 1.0f, 1.0f, tint);
+    pMesh->addVertex(x2, y1, 1.0f, 0.0f, tint);
+    // pMesh->addIndex(0 + vertBase);
+    // pMesh->addIndex(1 + vertBase);
+    // pMesh->addIndex(2 + vertBase);
+    // pMesh->addIndex(2 + vertBase);
+    // pMesh->addIndex(3 + vertBase);
+    // pMesh->addIndex(0 + vertBase);
+
+    pMesh->addIndex(0);
+    pMesh->addIndex(1);
+    pMesh->addIndex(2);
+    pMesh->addIndex(2);
+    pMesh->addIndex(3);
+    pMesh->addIndex(0);
+}
+
+void SubmitRectIconCMD(float x, float y, float s, float tx, float ty, float tsx, float tsy, const Vector4& tint, Material* material)
+{
+    if (!tsy) {
+        tsy = tsx;
+    }
+    BufferMeshDrawData_s* pDrawBuffer = g_Render2d.allocMeshSpace(4, 6, material);
+    Mesh2D* pMesh = g_Render2d.get2DDrawMesh();
+    pDrawBuffer->pMeshData = pMesh;
+    unsigned int vertBase = pMesh->vertexCount();
+    const float x1 = x;
+    const float y1 = y;
+    const float x2 = x + s;
+    const float y2 = y + s;
+    pMesh->addVertex(x1, y1, tx, ty, tint);
+    pMesh->addVertex(x1, y2, tx, ty+tsy, tint);
+    pMesh->addVertex(x2, y2, tx+tsx, ty+tsy, tint);
+    pMesh->addVertex(x2, y1, tx+tsx, ty, tint);
+    // pMesh->addIndex(0 + vertBase);
+    // pMesh->addIndex(1 + vertBase);
+    // pMesh->addIndex(2 + vertBase);
+    // pMesh->addIndex(2 + vertBase);
+    // pMesh->addIndex(3 + vertBase);
+    // pMesh->addIndex(0 + vertBase);
+    pMesh->addIndex(0);
+    pMesh->addIndex(1);
+    pMesh->addIndex(2);
+    pMesh->addIndex(2);
+    pMesh->addIndex(3);
+    pMesh->addIndex(0);
+}
+
+/*
+* ==========
+* draw a string...
+*   this needs some work done to it to be more lean-mean text rendering machi--function...
+* ==========
+*/
+void SubmitTextRectCMD(const std::string& text, float x, float y, float scaleX, float scaleY, const Vector4& tint, font* ffont)
+{
+    if (!ffont) {
+        return;
+    }
+    if (text.length()<=0) {
+        return;
+    }
+
+    Material* fMat = ffont->material;
+    if (!fMat) {
+        return;
+    }
+    
+    size_t textVertCount = (4 * text.length());
+    size_t textIndxCount = (6 * text.length());
+    BufferMeshDrawData_s* pDrawBuffer = g_Render2d.allocMeshSpace(textVertCount, textIndxCount, fMat);
+    Mesh2D* pMesh = g_Render2d.get2DDrawMesh();
+    pDrawBuffer->pMeshData = pMesh;
+
+    float textXOffset = 0.0f;
+    unsigned int baseVertex = 0;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] == ' ') {
+            textXOffset += ffont->defaultw * scaleX;
+            continue;
+        }
+        for (size_t j = 0; j < ffont->chars.size(); j++) {
+            if (ffont->chars[j].code == text[i]) {
+                font::charinfo& info = ffont->chars[j];
+                float tc_left    = (info.x + ffont->offsetx) / float(fMat->getTexture()->getWidth());
+                float tc_top     = (info.y + ffont->offsety) / float(fMat->getTexture()->getHeight());
+                float tc_right   = (info.x + info.w + ffont->offsetw) / float(fMat->getTexture()->getWidth());
+                float tc_bottom  = (info.y + info.h + ffont->offseth) / float(fMat->getTexture()->getHeight());
+            
+                const float txx = x + textXOffset;
+
+                const float x1 = txx;
+                const float y1 = y;
+                const float x2 = txx + info.w * scaleX;
+                const float y2 = y + info.h * scaleY;
+
+                pMesh->addVertex(x1, y,  tc_left,  tc_top, tint);
+                pMesh->addVertex(x2, y,  tc_right, tc_top, tint);
+                pMesh->addVertex(x2, y2, tc_right, tc_bottom, tint);
+                pMesh->addVertex(x1, y2, tc_left, tc_bottom, tint);
+                pMesh->addIndex(0 + baseVertex);
+                pMesh->addIndex(1 + baseVertex);
+                pMesh->addIndex(2 + baseVertex);
+                pMesh->addIndex(2 + baseVertex);
+                pMesh->addIndex(3 + baseVertex);
+                pMesh->addIndex(0 + baseVertex);
+
+                baseVertex += 4;
+                textXOffset += info.w * scaleX;
+            }
+        }
+    }
 }
 
 FVAR(polygonoffsetfactor, -1e4f, -3.0f, 1e4f);
@@ -152,8 +301,7 @@ FVAR(depthoffset, -1e4f, 0.005f, 1e4f);
 
 void enablepolygonoffset(GLenum type)
 {
-    if(!depthoffset)
-    {
+    if(!depthoffset) {
         glPolygonOffset(polygonoffsetfactor, polygonoffsetunits);
         glEnable(type);
         return;
@@ -473,83 +621,83 @@ void recomputecamera()
 {
     if((player1->state==CS_SPECTATE || player1->state==CS_DEAD) && !editmode) {
         switch(player1->spectatemode) {
-            case SM_DEATHCAM: {
-                static physent deathcam;
-                if(camera1==&deathcam) return;
-                deathcam = *(physent *)player1;
-                deathcam.reset();
-                deathcam.type = ENT_CAMERA;
-                deathcam.viewAngles.z = 0;
-                deathcam.move = -1;
-                camera1 = &deathcam;
-                loopi(10) moveplayer(camera1, 10, true, 50);
-                break;
-            }
-            case SM_FLY: {
-                resetcamera();
-                camera1->eyeheight = 1.0f;
-                break;
-            }
-            case SM_OVERVIEW: {
-                // TODO : fix water rendering
-                camera1->origin.x = mapdims[0] + mapdims[4]/2;
-                camera1->origin.y = mapdims[1] + mapdims[5]/2;
-                camera1->origin.z = mapdims[7] + 1;
-                camera1->viewAngles.x = -90;
-                camera1->viewAngles.y = 0;
+        case SM_DEATHCAM: {
+            static physent deathcam;
+            if(camera1==&deathcam) return;
+            deathcam = *(physent *)player1;
+            deathcam.reset();
+            deathcam.type = ENT_CAMERA;
+            deathcam.viewAngles.z = 0;
+            deathcam.move = -1;
+            camera1 = &deathcam;
+            loopi(10) moveplayer(camera1, 10, true, 50);
+            break;
+        }
+        case SM_FLY: {
+            resetcamera();
+            camera1->eyeheight = 1.0f;
+            break;
+        }
+        case SM_OVERVIEW: {
+            // TODO : fix water rendering
+            camera1->origin.x = mapdims[0] + mapdims[4]/2;
+            camera1->origin.y = mapdims[1] + mapdims[5]/2;
+            camera1->origin.z = mapdims[7] + 1;
+            camera1->viewAngles.x = -90;
+            camera1->viewAngles.y = 0;
 
-                disableraytable();
-                break;
+            disableraytable();
+            break;
+        }
+        case SM_FOLLOW1ST: {
+            playerent *f = updatefollowplayer();
+            if (!f) {
+                togglespect();
+                return;
             }
-            case SM_FOLLOW1ST: {
-                playerent *f = updatefollowplayer();
-                if (!f) {
-                    togglespect();
-                    return;
-                }
-                camera1 = f;
-                break;
+            camera1 = f;
+            break;
+        }
+        case SM_FOLLOW3RD:
+        case SM_FOLLOW3RD_TRANSPARENT: {
+            playerent *p = updatefollowplayer();
+            if(!p) {
+                togglespect();
+                return;
             }
-            case SM_FOLLOW3RD:
-            case SM_FOLLOW3RD_TRANSPARENT: {
-                playerent *p = updatefollowplayer();
-                if(!p) {
-                    togglespect();
-                    return;
-                }
-                static physent followcam;
-                static playerent *lastplayer;
-                if(lastplayer != p || &followcam != camera1) {
-                    followcam = *(physent *)p;
-                    followcam.type = ENT_CAMERA;
-                    followcam.reset();
-                    followcam.viewAngles.x = 0;
-                    followcam.move = -1;
-                    lastplayer = p;
-                    camera1 = &followcam;
-                }
-                followcam.origin = p->origin;
+            static physent followcam;
+            static playerent *lastplayer;
+            if(lastplayer != p || &followcam != camera1) {
+                followcam = *(physent *)p;
+                followcam.type = ENT_CAMERA;
+                followcam.reset();
+                followcam.viewAngles.x = 0;
+                followcam.move = -1;
+                lastplayer = p;
+                camera1 = &followcam;
+            }
+            followcam.origin = p->origin;
 
-                // move camera into the desired direction using physics to avoid getting stuck in map geometry
-                if(player1->spectatemode == SM_FOLLOW3RD) {
-                    followcam.vel.x = -(float)(cosf(RAD*(p->viewAngles.y-90)))*p->radius;
-                    followcam.vel.y = -(float)(sinf(RAD*(p->viewAngles.y-90)))*p->radius;
-                    followcam.vel.z = p->eyeheight;
-                }
-                else {
-                    followcam.vel.z = p->eyeheight/6.0f;
-                }
-                for (int i = 0; i < 5; i++) {
-                    moveplayer(&followcam, 20, true, 5);
-                }
-                followcam.vel.x = followcam.vel.y = followcam.vel.z = 0.0f;
-                followcam.viewAngles.y = p->viewAngles.y;
-                break;
+            // move camera into the desired direction using physics to avoid getting stuck in map geometry
+            if(player1->spectatemode == SM_FOLLOW3RD) {
+                followcam.vel.x = -(float)(cosf(RAD*(p->viewAngles.y-90)))*p->radius;
+                followcam.vel.y = -(float)(sinf(RAD*(p->viewAngles.y-90)))*p->radius;
+                followcam.vel.z = p->eyeheight;
             }
-            default: {
-                resetcamera();
-                break;
+            else {
+                followcam.vel.z = p->eyeheight/6.0f;
             }
+            for (int i = 0; i < 5; i++) {
+                moveplayer(&followcam, 20, true, 5);
+            }
+            followcam.vel.x = followcam.vel.y = followcam.vel.z = 0.0f;
+            followcam.viewAngles.y = p->viewAngles.y;
+            break;
+        }
+        default: {
+            resetcamera();
+            break;
+        }
         }
     }
     else {
@@ -559,10 +707,9 @@ void recomputecamera()
 
 void transplayer()
 {
-    glLoadIdentity();
-
     g_Camera3D.setViewAngles(camera1->viewAngles);
     g_Camera3D.followPosition(camera1->origin);
+    glLoadIdentity();
     // glMatrixMode(GL_MODELVIEW);
     glLoadMatrixf(g_Camera3D.getViewMatrixRaw());
     camera1->viewAngles = g_Camera3D.getViewAngles();
@@ -968,11 +1115,7 @@ vec3_t worldpos;//, camdir, camup, camright;
 
 void readmatrices()
 {
-    // glGetFloatv(GL_MODELVIEW_MATRIX, mvmatrix.v);
     glGetFloatv(GL_PROJECTION_MATRIX, projmatrix.v);
-    // camright = vec(mvmatrix[0], mvmatrix[4], mvmatrix[8]);
-    // camup = vec(mvmatrix[1], mvmatrix[5], mvmatrix[9]);
-    // camdir = vec(-mvmatrix[2], -mvmatrix[6], -mvmatrix[10]);
 
     mvpmatrix = (projmatrix * g_Camera3D.getViewMatrix());
     invmvmatrix.invert(g_Camera3D.getViewMatrix());
@@ -980,7 +1123,6 @@ void readmatrices()
 }
 
 // stupid function to cater for stupid ATI linux drivers that return incorrect depth values
-
 float depthcorrect(float d)
 {
     return (d<=1/256.0f) ? d*256 : d;
@@ -991,7 +1133,6 @@ float depthcorrect(float d)
 // coordinates, making shooting and such impossible.
 // also hits map entities which is unwanted.
 // could be replaced by a more acurate version of monster.cpp los() if needed
-
 void readdepth(int w, int h, vec3_t& pos)
 {
     glReadPixels(w/2, h/2, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &cursordepth);
@@ -1147,7 +1288,6 @@ void gl_drawframe(int w, int h, float changelod, float curfps)
 * render pass
 * ==========
 */
-// const int dbgmbatch = 0;
 VARP(popdeadplayers, 0, 0, 1);
 
 void loadskin(const char *dir, const char *altdir, Texture *&skin) // model skin sharing

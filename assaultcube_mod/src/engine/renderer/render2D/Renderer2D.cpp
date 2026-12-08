@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Renderer2D.h"
 
-void PrintMatrix4(Matrix4& mat)
+void PrintMatrix4(const Matrix4& mat)
 {
     Vector4 vCamArry[4];
     // 0, 1, 2, 3
@@ -23,7 +23,7 @@ void PrintMatrix4(Matrix4& mat)
     printf("end:\n");
 }
 
-size_t Renderer2D::uploadVertexData(VertexData2D* map, RenderCommand2D& cmd)
+size_t Renderer2D::uploadVertexData(VertexData2D* map, const std::vector<VertexData2D>& vertices, const Transform& tform, size_t bufferStart, size_t bufferStop)
 {
     if (map == nullptr) {
         return 0;
@@ -33,31 +33,26 @@ size_t Renderer2D::uploadVertexData(VertexData2D* map, RenderCommand2D& cmd)
         return 0;
     }
 
-    Mesh2D mesh = cmd.data.mesh;
-    VertexData2D* pMeshVertexData = mesh.getVertices().data();
-    size_t vertexCount = mesh.getVertices().size();
+    const VertexData2D* pMeshVertexData = vertices.data();
+    size_t vertexCount = (bufferStop - bufferStart);
     for (size_t i = 0; i < vertexCount; i++) {
-        map[i].position.x = ( pMeshVertexData[i].position.x + cmd.transform.origin.x );
-        map[i].position.y = ( pMeshVertexData[i].position.y + cmd.transform.origin.y );
-        map[i].position.z = ( pMeshVertexData[i].position.z + cmd.transform.origin.z );
+        size_t src = bufferStart + i;
+        size_t dst = m_vertCount + i;
 
-        map[i].uv.x = pMeshVertexData[i].uv.x;
-        map[i].uv.y = pMeshVertexData[i].uv.y;
+        map[dst].position.x = ( pMeshVertexData[src].position.x + tform.origin.x );
+        map[dst].position.y = ( pMeshVertexData[src].position.y + tform.origin.y );
+        map[dst].position.z = ( pMeshVertexData[src].position.z + tform.origin.z );
 
-        if (cmd.bUseMaterialColour) {
-            if (cmd.data.material) {
-                map[i].colour = cmd.data.material->colour;
-            }
-        }
-        else {
-            map[i].colour = pMeshVertexData[i].colour;
-        }
+        map[dst].uv.x = pMeshVertexData[src].uv.x;
+        map[dst].uv.y = pMeshVertexData[src].uv.y;
+
+        map[dst].colour = pMeshVertexData[src].colour;
     }
     m_vertCount += vertexCount;
     return vertexCount;
 }
 
-size_t Renderer2D::uploadIndexData(unsigned int* map, RenderCommand2D& cmd, unsigned int vertexBaseOffset)
+size_t Renderer2D::uploadIndexData(unsigned int* map, const std::vector<unsigned int>& indices, unsigned int vertexBaseOffset, size_t bufferStart, size_t bufferStop)
 {
     if (map == nullptr) {
         return 0;
@@ -67,15 +62,45 @@ size_t Renderer2D::uploadIndexData(unsigned int* map, RenderCommand2D& cmd, unsi
         return 0;
     }
 
-    Mesh2D& mesh = cmd.data.mesh;
-    size_t indexCount = mesh.getIndices().size();
+    size_t indexCount = (bufferStop - bufferStart);
+    // printf("inds:");
+    int iiii = 0;
     for (size_t i = 0; i < indexCount; i++) {
-        unsigned int v = mesh.getIndices()[i] + vertexBaseOffset;
-        map[i] = v;
-        // printf("  index = %d\n", map[i]);
+        size_t src = bufferStart + i;
+        size_t dst = m_indxCount + i;
+        map[dst] = (indices[src] + vertexBaseOffset);
+
+        // if (iiii == 6) {
+        //     printf("\n");
+        //     iiii = 0;
+        // }
+        // if (iiii == 5) {
+        //     printf("%d\n", map[dst]);
+        // }
+        // else {
+        //     printf("%d, ", map[dst]);
+        // }
+        // iiii += 1;
     }
+    // printf("\n");
     m_indxCount += indexCount;
     return indexCount;
+}
+
+size_t Renderer2D::uploadVertexData(VertexData2D* map, RenderCommand2D& cmd)
+{
+    if (!cmd.data.pMeshData) {
+        return 0;
+    }
+    return uploadVertexData(map, cmd.data.pMeshData->getVertices(), cmd.transform, 0, cmd.data.pMeshData->vertexCount());
+}
+
+size_t Renderer2D::uploadIndexData(unsigned int* map, RenderCommand2D& cmd, unsigned int vertexBaseOffset)
+{
+    if (!cmd.data.pMeshData) {
+        return 0;
+    }
+    return uploadIndexData(map, cmd.data.pMeshData->getIndices(), vertexBaseOffset, 0, cmd.data.pMeshData->indexCount());
 }
 
 Renderer2D::Renderer2D()
@@ -139,6 +164,24 @@ void Renderer2D::shutdown()
     }
 }
 
+BufferMeshDrawData_s* Renderer2D::allocMeshSpace(size_t size_vert, size_t size_index, Material* material)
+{
+    RenderCommand2D rCmd2d;
+    rCmd2d.type = RenderCommand2DTypes_t::DRAW_INDEXED;
+    rCmd2d.bUseMaterialColour = false;
+
+    BufferMeshDrawData_s& bData = rCmd2d.data;
+    bData.commandIndex = m_cmds.size(); 
+    bData.start_vert = m_drawDataMesh.vertexCount();
+    bData.start_indx = m_drawDataMesh.indexCount();
+    bData.pMaterial = material;
+    bData.pMeshData = nullptr;
+    bData.stop_vert = m_drawDataMesh.vertexCount() + size_vert;
+    bData.stop_indx = m_drawDataMesh.indexCount() + size_index;
+    m_cmds.push_back(rCmd2d);
+    return &m_cmds.back().data;
+}
+
 void Renderer2D::begin()
 {
     m_collectDrawCommands = true;
@@ -146,35 +189,40 @@ void Renderer2D::begin()
 
 void Renderer2D::submitCommand(const RenderCommand2D& cmd)
 {
-    if (!cmd.data.mesh.isValid()) {
-        return;
-    }
-    m_cmds.push_back(cmd);
+    // if (cmd.data.pMeshData) {
+    //     if (cmd.data.pMeshData->isValid() == false) {
+    //         return;
+    //     }
+    // }
+    // m_cmds.push_back(cmd);
 }
 
 void Renderer2D::submitCommandList(const std::vector<RenderCommand2D>& cmd)
 {
-    if (cmd.empty()) {
-        return;
-    }
+    // if (cmd.empty()) {
+    //     return;
+    // }
 
-    m_cmds.insert(
-        m_cmds.end(),
-        cmd.begin(),
-        cmd.end()
-    );
+    // m_cmds.insert(
+    //     m_cmds.end(),
+    //     cmd.begin(),
+    //     cmd.end()
+    // );
 }
 
 void Renderer2D::submitMesh(const Mesh2D& mesh, Material* material)
 {
-    RenderCommand2D r2d;
-    r2d.data.mesh = mesh;
-    r2d.data.material = material;
-    r2d.bUseMaterialColour = false;
-    r2d.type = RenderCommand2DTypes_t::DRAW_INDEXED;
+    size_t meshVCount = mesh.vertexCount();
+    size_t meshICount = mesh.indexCount();
+    BufferMeshDrawData_s* meshAlloc = allocMeshSpace(meshVCount, meshICount, material);
+    meshAlloc->pMeshData = &m_drawDataMesh;
+    m_drawDataMesh.mergeMesh(mesh, nullptr);
+}
 
-    // call this instead of sirect push_back for handling if needed later
-    submitCommand(r2d);
+void Renderer2D::submitVertex(const VertexData2D& vert, unsigned int indice)
+{
+    m_drawDataMesh.addVertex(vert);
+    m_drawDataMesh.addIndex(indice);
 }
 
 void Renderer2D::end()
@@ -182,33 +230,91 @@ void Renderer2D::end()
     if (m_collectDrawCommands == false) {
         return;
     }
-    if (m_cmds.empty()) {
-        return;
-    }
     m_collectDrawCommands = false;
 
+    // sort commands
+    //  the old sort was based on material but i think this should change
+    std::sort(m_cmds.begin(), m_cmds.end(), [](const RenderCommand2D& cmdA, const RenderCommand2D& cmdB){
+        unsigned int texA = cmdA.data.pMaterial &&
+            cmdA.data.pMaterial->getTexture() ? cmdA.data.pMaterial->getTexture()->getId() : 0;
+
+        unsigned int texB = cmdB.data.pMaterial &&
+            cmdB.data.pMaterial->getTexture() ? cmdB.data.pMaterial->getTexture()->getId() : 0;
+
+        return texA < texB;
+    });
+
+    // start uploading command data
     VertexData2D* pVertexBufferData = (VertexData2D*)m_pVertexBuffer->mapBuffer();
     unsigned int* pIndexBufferData = (unsigned int*)m_pindexBuffer->mapBuffer();
     unsigned int baseVertexOffset = 0;
+
+    Material* pMaterialLast = nullptr;
+    Material* pMaterialCurrent = nullptr;
+
+    size_t bufferStart = 0;
+    size_t bufferStop = 0;
+    bool bLast = false;
+
     for (size_t i = 0; i < m_cmds.size(); i++) {
         RenderCommand2D& cmd = m_cmds[i];
 
-        size_t vCount = uploadVertexData(pVertexBufferData, cmd);
-        pVertexBufferData += vCount;
+        // if there is no mesh we should not wait until upload to reject it.
+        if (cmd.data.pMeshData == nullptr) {
+            continue;
+        }
 
-        switch (m_cmds[i].type) {
-        case RenderCommand2DTypes_t::DRAW_ARRAYS: { break; }
-        case RenderCommand2DTypes_t::DRAW_INDEXED: {
-            pIndexBufferData += uploadIndexData(pIndexBufferData, cmd, baseVertexOffset);
+        if (pMaterialLast != cmd.data.pMaterial) {
+            if (pMaterialLast != nullptr) {
+                RenderDrawCallInfo_s rdc;
+                rdc.buffer_start = bufferStart;
+                rdc.buffer_stop = bufferStop;
+                rdc.buffer_count = (bufferStop - bufferStart);
+                rdc.pMaterial = pMaterialLast;
+                m_drawCallInfo.push_back(rdc);
+            }
+            pMaterialLast = cmd.data.pMaterial;
+            bufferStart = m_indxCount;
+            bLast = true;
+        }
+
+        // upload         
+        size_t vCount = uploadVertexData(
+            pVertexBufferData, 
+            m_drawDataMesh.getVertices(), 
+            cmd.transform,
+            cmd.data.start_vert,
+            cmd.data.stop_vert
+        );
+
+        if (cmd.type == RenderCommand2DTypes_t::DRAW_INDEXED) {
+            uploadIndexData(
+                pIndexBufferData, 
+                m_drawDataMesh.getIndices(), 
+                baseVertexOffset,
+                cmd.data.start_indx,
+                cmd.data.stop_indx
+            );
             baseVertexOffset += vCount;
-            break;
         }
-        default: { break; }
-        }
+        
+        bufferStop = m_indxCount;
     }
-    // printf("vertex count = %d, index count = %d\n", m_vertCount, m_indxCount);
+    m_drawDataMesh.getVertices().clear();
+    m_drawDataMesh.getIndices().clear();
+    m_cmds.clear();
+
     m_pVertexBuffer->unmapBuffer();
     m_pindexBuffer->unmapBuffer();
+
+    if (bLast) {
+        RenderDrawCallInfo_s rdc;
+        rdc.buffer_start = bufferStart;
+        rdc.buffer_stop = bufferStop;
+        rdc.buffer_count = (bufferStop - bufferStart);
+        rdc.pMaterial = pMaterialLast;
+        m_drawCallInfo.push_back(rdc);
+    }
 }
 
 void Renderer2D::flush()
@@ -228,30 +334,22 @@ void Renderer2D::flush()
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
-    Material* pMat = g_MaterialMgr.getMaterial("white");
-    Shader* pShader = nullptr;
-    if (pMat) {
-        pShader = pMat->getShader();
-        pShader->bind();
-        
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, pMat->pTexture0->getId());
-        pShader->setInt("u_Texture0", 0);
-        
-        m_camera.update();
-        pShader->setMat4("u_ViewMatrix", m_camera.getViewMatrix());
-    }
-
     m_pVertexBuffer->bind();
     m_pVertexArray->bind();
     m_pindexBuffer->bind();
 
-    // glDrawArrays(GL_TRIANGLES, 0, m_vertCount);
-    glDrawElements(GL_TRIANGLES, m_indxCount, GL_UNSIGNED_INT, 0);
+    for (size_t i = 0; i < m_drawCallInfo.size(); i++) {
+        // printf("drawcall index = %ld\n", i);
+        // printf("material name = %s\n", m_drawCallInfo[i].pMaterial->getName().c_str());
+        // printf("[%ld] buffer start: %d, buffer stop: %d\n", i, m_drawCallInfo[i].buffer_start, m_drawCallInfo[i].buffer_stop);
+        // printf("[%ld] buffer start: %d, buffer stop: %d, count = %d\n", i, m_drawCallInfo[i].buffer_start, m_drawCallInfo[i].buffer_stop, m_drawCallInfo[i].buffer_count);
+        flushBuffered(m_drawCallInfo[i]);
+    }
+    m_drawCallInfo.clear();
+
     m_pVertexArray->unbind();
     m_pindexBuffer->unbind();
     m_pVertexBuffer->unbind();
-    pShader->unbind();
 
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
@@ -260,6 +358,29 @@ void Renderer2D::flush()
     m_indxCount = 0;
     m_vertCount = 0;
     m_cmds.clear();
+}
+
+void Renderer2D::flushBuffered(const RenderDrawCallInfo_s& data)
+{
+    Material* pMat = data.pMaterial;
+    Shader* pShader = nullptr;
+    if (pMat) {
+        pShader = pMat->getShader();
+        pShader->bind();
+        
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, pMat->getTexture()->getId());
+        pShader->setInt("u_Texture0", 0);
+
+        m_camera.update();
+        pShader->setMat4("u_ViewMatrix", m_camera.getViewMatrix());
+    }
+
+    glDrawElements(GL_TRIANGLES, data.buffer_count, GL_UNSIGNED_INT, (void*)(data.buffer_start * sizeof(unsigned int)));
+
+    // glDrawRangeElements(GL_TRIANGLES, data.buffer_start, data.buffer_stop, data.buffer_count, GL_UNSIGNED_INT, 0);
+
+    pShader->unbind();
 }
 
 void Renderer2D::setViewport(const Viewport& vp)
