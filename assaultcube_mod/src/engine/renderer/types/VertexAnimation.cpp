@@ -3,6 +3,37 @@
 
 /*
 * ==========
+* used for animation blending of animated characters
+* ==========
+*/
+animstate::animstate()
+{
+    reset();
+}
+
+animstate::~animstate()
+{
+    
+}
+
+void animstate::reset()
+{
+    anim = frame = range = basetime = 0;
+    speed = 100.0f;
+};
+
+bool animstate::operator==(const animstate &o) const
+{
+    return frame==o.frame && range==o.range && basetime==o.basetime && speed==o.speed;
+}
+
+bool animstate::operator!=(const animstate &o) const
+{
+    return frame!=o.frame || range!=o.range || basetime!=o.basetime || speed!=o.speed;
+}
+
+/*
+* ==========
 * anpos
 * ==========
 */
@@ -29,3 +60,14 @@ void anpos::setframes(const animstate &as)
         fr2 = (as.frame+as.range-1)-(fr2-as.frame);
     }
 }
+
+bool anpos::operator==(const anpos &a) const
+{
+    return fr1==a.fr1 && fr2==a.fr2 && (fr1==fr2 || t==a.t);
+}
+
+bool anpos::operator!=(const anpos &a) const
+{
+    return fr1!=a.fr1 || fr2!=a.fr2 || (fr1!=fr2 && t!=a.t);
+}
+

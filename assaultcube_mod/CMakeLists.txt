@@ -34,6 +34,15 @@ set_target_properties(enet PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${ENET_ROOT}/include"
 )
 
+# libzip
+set(LIBZIP_ROOT ${CMAKE_SOURCE_DIR}/src/engine/lib/libzip)
+add_library(libzip SHARED IMPORTED)
+
+set_target_properties(libzip PROPERTIES
+    IMPORTED_LOCATION "${LIBZIP_ROOT}/bin/libzip.so"
+    INTERFACE_INCLUDE_DIRECTORIES "${LIBZIP_ROOT}/"
+)
+
 # src files
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
     src/*.cpp
@@ -48,6 +57,8 @@ list(APPEND SOURCES
 )
 
 add_executable(native_client ${SOURCES})
+
+target_link_options(native_client PRIVATE "-Wl,-rpath,\$ORIGIN/engine")
 
 # precomp headers
 target_precompile_headers(native_client PRIVATE
@@ -77,6 +88,7 @@ target_link_libraries(native_client PRIVATE
     X11
     z
     SDL2
+    libzip
 )
 
 ### server build (this is a very early build of the server, updates to come soooonnnnn)

@@ -13,8 +13,26 @@
 #include "server/protocol.h"
 #include "renderer/Skybox.h"
 
+#include "resource/ResourceManager.h"
+#include "resource/Compression.h"
+
 // sound
 #include "sound/Sound.h"
+
+#define MAXMAPNAMELEN 64
+bool IsValidMapName(char* name)
+{
+    if (strlen(name) > MAXMAPNAMELEN) {
+        return false;
+    }
+    while (*name != '\0') {
+        if (!isalnum(*name) && *name != '_' && *name != '-' && *name != '.') {
+            return false;
+        }
+        ++name;
+    }
+    return true;
+}
 
 void backup(char *name, char *backupname)
 {
@@ -40,15 +58,21 @@ const char *setnames(const char *name)
         copystring(pakname, "maps");
         copystring(mapname, name);
     }
-    formatstring(cgzname)("packages/%s/%s.cgz",      pakname, mapname);
-    formatstring(ocgzname)("packages/maps/official/%s.cgz",   mapname);
-    formatstring(bakname)("packages/%s/%s_%s.BAK",   pakname, mapname, numtime());
-    formatstring(pcfname)("packages/%s/package.cfg", pakname);
-    formatstring(mcfname)("packages/%s/%s.cfg",      pakname, mapname);
-    formatstring(omcfname)("packages/maps/official/%s.cfg",   mapname);
+    formatstring(cgzname)("%s/%s.cgz",      pakname, mapname);
+    formatstring(ocgzname)("maps/official/%s.cgz",   mapname);
+    formatstring(bakname)("%s/%s_%s.BAK",   pakname, mapname, numtime());
+    formatstring(pcfname)("%s/package.cfg", pakname);
+    formatstring(mcfname)("%s/%s.cfg",      pakname, mapname);
+    formatstring(omcfname)("maps/official/%s.cfg",   mapname);
 
     path(cgzname);
     path(bakname);
+    // printf("path: %s\n", cgzname);
+    // printf("path: %s\n", bakname);
+    // printf("path: %s\n", ocgzname);
+    // printf("path: %s\n", pcfname);
+    // printf("path: %s\n", mcfname);
+    // printf("path: %s\n", omcfname);
     return cgzname;
 }
 
@@ -217,29 +241,44 @@ VARP(mapbackupsonsave, 0, 1, 1);
 
 void save_world(char *mname)
 {
-    if(!*mname) mname = getclientmap();
-    if(securemapcheck(mname)) return;
-    if(!validmapname(mname))
-    {
+    if (!*mname) {
+        mname = getclientmap();
+    }
+    if (securemapcheck(mname)) {
+        return;
+    }
+    
+    if (!IsValidMapName(mname)) {
         conoutf("\f3Invalid map name. It must only contain letters, digits, '-', '_' and be less than %d characters long", MAXMAPNAMELEN);
         return;
     }
     voptimize();
     toptimize();
     setnames(mname);
-    if(mapbackupsonsave) backup(cgzname, bakname);
+    if (mapbackupsonsave) {
+        backup(cgzname, bakname);
+    }
     stream *f = opengzfile(cgzname, "wb");
-    if(!f) { conoutf("could not write map to %s", cgzname); return; }
+    if (!f) {
+        conoutf("could not write map to %s", cgzname);
+        return;
+    }
+
     //strncpy(hdr.head, "ACMP", 4); // ensure map now declares itself as an AssaultCube map, even if imported as CUBE
     copystring(hdr.head, "ACMP", 4);
     hdr.version = MAPVERSION;
     hdr.numents = 0;
-    loopv(ents) if(ents[i].type!=NOTUSED) hdr.numents++;
-    if(hdr.numents > MAXENTITIES)
-    {
+    for (int i = 0; i < ents.length(); i++) {
+        if (ents[i].type != NOTUSED) {
+            hdr.numents++;
+        }
+    }
+
+    if(hdr.numents > MAXENTITIES) {
         conoutf("too many map entities (%d), only %d will be written to file", hdr.numents, MAXENTITIES);
         hdr.numents = MAXENTITIES;
     }
+    
     header tmp = hdr;
     lilswap(&tmp.version, 4);
     lilswap(&tmp.waterlevel, 1);
@@ -247,11 +286,12 @@ void save_world(char *mname)
     lilswap(&tmp.maprevision, 2);
     f->write(&tmp, sizeof(header));
     int ne = hdr.numents;
-    loopv(ents)
-    {
-        if(ents[i].type!=NOTUSED)
-        {
-            if(!ne--) break;
+
+    for (int i = 0; i < ents.length(); i++) {
+        if(ents[i].type != NOTUSED) {
+            if (!ne--) {
+                break;
+            }
             persistent_entity tmp = ents[i];
             lilswap((short *)&tmp, 4);
             f->write(&tmp, sizeof(persistent_entity));
@@ -260,8 +300,7 @@ void save_world(char *mname)
     sqr *t = NULL;
     int sc = 0;
     #define spurge while(sc) { f->putchar(255); if(sc>255) { f->putchar(255); sc -= 255; } else { f->putchar(sc); sc = 0; } }
-    loopk(cubicsize)
-    {
+    for (int k = 0; k < cubicsize; k++) {
         sqr *s = &world[k];
         #define c(f) (s->f==t->f)
         // 4 types of blocks, to compress a bit:
@@ -270,28 +309,22 @@ void save_world(char *mname)
         // SOLID (5)
         // anything else (9)
 
-        if(SOLID(s))
-        {
-            if(t && c(type) && c(wtex) && c(vdelta))
-            {
+        if(SOLID(s)) {
+            if(t && c(type) && c(wtex) && c(vdelta)) {
                 sc++;
             }
-            else
-            {
+            else {
                 spurge;
                 f->putchar(s->type);
                 f->putchar(s->wtex);
                 f->putchar(s->vdelta);
             }
         }
-        else
-        {
-            if(t && c(type) && c(floor) && c(ceil) && c(ctex) && c(ftex) && c(utex) && c(wtex) && c(vdelta) && c(tag))
-            {
+        else {
+            if(t && c(type) && c(floor) && c(ceil) && c(ctex) && c(ftex) && c(utex) && c(wtex) && c(vdelta) && c(tag)) {
                 sc++;
             }
-            else
-            {
+            else {
                 spurge;
                 f->putchar(s->type);
                 f->putchar(s->floor);
@@ -328,100 +361,189 @@ extern char *mlayout;
 extern int Mv, Ma, Hhits;
 extern float Mh;
 
-bool load_world(char *mname)        // still supports all map formats that have existed since the earliest cube betas!
+/*
+* ==========
+* read map header and do some checking to see if its valid
+* ==========
+*/
+bool ReadCubeMapHeader(ResourceBufferReader& buffer, header& mapHeader)
 {
+    memset(&mapHeader, 0, sizeof(header));
+    size_t headerSize = sizeof(header) - sizeof(int) * 16;
+    if (!buffer.read(0, &mapHeader, headerSize)) {
+        conoutf("\f3while reading map: header malformatted");
+        return false;
+    }
+
+    buffer.setOffset(headerSize);
+    lilswap(&mapHeader.version, 4);
+
+    if (strncmp(mapHeader.head, "CUBE", 4) != 0 && strncmp(mapHeader.head, "ACMP", 4) != 0) {
+        conoutf("\f3while reading map: header malformatted");
+        return false;
+    }
+
+    if (mapHeader.version > MAPVERSION) {
+        conoutf("\f3this map requires a newer version of AssaultCube");
+        return false;
+    }
+
+    if (mapHeader.sfactor < SMALLEST_FACTOR || mapHeader.sfactor > LARGEST_FACTOR || mapHeader.numents > MAXENTITIES) {
+        conoutf("\f3illegal map size");
+        return false;
+    }
+
+    if (mapHeader.version >= 4) {
+        if (!buffer.read(buffer.getOffset(), &mapHeader.waterlevel, sizeof(int) * 16)) {
+            conoutf("\f3while reading map: header malformatted");
+            return false;
+        }
+        buffer.setOffset(buffer.getOffset() + sizeof(int) * 16);
+    }
+
+    if (mapHeader.version == 7 || mapHeader.version == 8) {
+        buffer.setOffset(buffer.getOffset() + 128);
+        if (buffer.getOffset() > buffer.size()) {
+            conoutf("\f3while reading map: header malformatted");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool load_world(char* mname)
+{
+    if (!mname) {
+        return false;
+    }
+    
     stopwatch watch;
     watch.start();
 
     advancemaprevision = 1;
     setnames(mname);
-    maploaded = getfilesize(ocgzname);
-    if(maploaded > 0)
-    {
+
+    std::vector<char> compressedData;
+    if (g_ResourceMgr.getFileData(ocgzname, compressedData)) {
+        compressedData.push_back('\n');
+        maploaded = (int)compressedData.size();
         copystring(cgzname, ocgzname);
         copystring(mcfname, omcfname);
     }
-    else maploaded = getfilesize(cgzname);
-    if(!validmapname(mapname))
-    {
+    else {
+        if (!g_ResourceMgr.getFileData(cgzname, compressedData)) {
+            conoutf("\f3could not read map %s", cgzname);
+            return false;
+        }
+        compressedData.push_back('\n');
+        maploaded = (int)compressedData.size();
+    }
+
+    if (!IsValidMapName(mapname)) {
         conoutf("\f3Invalid map name. It must only contain letters, digits, '-', '_' and be less than %d characters long", MAXMAPNAMELEN);
         return false;
     }
-    stream *f = opengzfile(cgzname, "rb");
-    if(!f) { conoutf("\f3could not read map %s", cgzname); return false; }
+
+    // Decompress the map
+    if (!DecompressGZFile(compressedData)) {
+        conoutf("\f3could not decompress map %s", cgzname);
+        return false;
+    }
+
+    ResourceBufferReader reader(compressedData);
+
+    // Read map header
     header tmp;
-    memset(&tmp, 0, sizeof(header));
-    if(f->read(&tmp, sizeof(header)-sizeof(int)*16)!=sizeof(header)-sizeof(int)*16) { conoutf("\f3while reading map: header malformatted"); delete f; return false; }
-    lilswap(&tmp.version, 4);
-    if(strncmp(tmp.head, "CUBE", 4)!=0 && strncmp(tmp.head, "ACMP",4)!=0) { conoutf("\f3while reading map: header malformatted"); delete f; return false; }
-    if(tmp.version>MAPVERSION) { conoutf("\f3this map requires a newer version of AssaultCube"); delete f; return false; }
-    if(tmp.sfactor<SMALLEST_FACTOR || tmp.sfactor>LARGEST_FACTOR || tmp.numents > MAXENTITIES) { conoutf("\f3illegal map size"); delete f; return false; }
-    if(tmp.version>=4 && f->read(&tmp.waterlevel, sizeof(int)*16)!=sizeof(int)*16) { conoutf("\f3while reading map: header malformatted"); delete f; return false; }
-    if((tmp.version==7 || tmp.version==8) && !f->seek(sizeof(char)*128, SEEK_CUR)) { conoutf("\f3while reading map: header malformatted"); delete f; return false; }
+    if (!ReadCubeMapHeader(reader, tmp)) {
+        return false;
+    }
+
     hdr = tmp;
+
     loadingscreen("%s", hdr.maptitle);
     resetmap();
-    if(hdr.version>=4)
-    {
+
+    if (hdr.version >= 4) {
         lilswap(&hdr.waterlevel, 1);
-        if(!hdr.watercolor[3]) setwatercolor();
+        if (!hdr.watercolor[3]) {
+            setwatercolor();
+        }
         lilswap(&hdr.maprevision, 2);
         curmaprevision = hdr.maprevision;
     }
-    else
-    {
+    else {
         hdr.waterlevel = -100000;
         hdr.ambient = 0;
     }
+
+    // Read entities
     ents.shrink(0);
+
     loopi(3) numspawn[i] = 0;
     loopi(2) numflagspawn[i] = 0;
-    loopi(hdr.numents)
-    {
+
+    loopi(hdr.numents) {
         entity &e = ents.add();
-        f->read(&e, sizeof(persistent_entity));
+
+        if (!reader.read(reader.getOffset(), &e, sizeof(persistent_entity))) {
+            conoutf("\f3while reading map: entity data malformatted");
+            return false;
+        }
+
+        reader.setOffset(reader.getOffset() + sizeof(persistent_entity));
         lilswap((short *)&e, 4);
         e.spawned = false;
         TRANSFORMOLDENTITIES(hdr)
-        if(e.type == PLAYERSTART && (e.attr2 == 0 || e.attr2 == 1 || e.attr2 == 100))
-        {
-            if(e.attr2 == 100)
+
+        if (e.type == PLAYERSTART && (e.attr2 == 0 || e.attr2 == 1 || e.attr2 == 100)) {
+            if (e.attr2 == 100)
                 numspawn[2]++;
-            else
+            else {
                 numspawn[e.attr2]++;
+            }
         }
-        if(e.type == CTF_FLAG && (e.attr2 == 0 || e.attr2 == 1)) numflagspawn[e.attr2]++;
+        if (e.type == CTF_FLAG && (e.attr2 == 0 || e.attr2 == 1)) {
+            numflagspawn[e.attr2]++;
+        }
     }
+
+    // Set up world
     delete[] world;
     setupworld(hdr.sfactor);
 
     DELETEA(mlayout);
     mlayout = new char[cubicsize + 256];
     memset(mlayout, 0, cubicsize * sizeof(char));
+
     int diff = 0;
     Mv = Ma = Hhits = 0;
 
-    if(!mapinfo.numelems || (mapinfo.access(mname) && !cmpf(cgzname, mapinfo[mname]))) world = (sqr *)ents.getbuf();
+    if (!mapinfo.numelems || (mapinfo.access(mname) && !cmpf(cgzname, mapinfo[mname]))) {
+        world = (sqr *)ents.getbuf();
+    }
+
     c2skeepalive();
+
     char texuse[256];
     loopi(256) texuse[i] = 0;
+
     sqr *t = NULL;
-    loopk(cubicsize)
-    {
+    bool inputValid = true;
+    bool reportedError = false;
+
+    // Read cubes
+    loopk(cubicsize) {
         char *c = mlayout + k;
         sqr *s = &world[k];
-        int type = f ? f->getchar() : -1;
+        int type = inputValid ? reader.get() : EOF;
         int n = 1;
-        switch(type)
-        {
-            case -1:
-            {
-                if(f)
-                {
-                    conoutf("while reading map at %d: type %d out of range", k, type);
-                    delete f;
-                    f = NULL;
+        switch (type) {
+            case EOF: {
+                if (inputValid && !reportedError) {
+                    conoutf("while reading map at %d: unexpected end of data", k);
+                    reportedError = true;
                 }
+                inputValid = false;
                 *c = 127;
                 s->type = SOLID;
                 s->ftex = DEFAULT_FLOOR;
@@ -433,31 +555,51 @@ bool load_world(char *mname)        // still supports all map formats that have 
                 s->vdelta = 0;
                 break;
             }
-            case 255:
-            {
-                if(!t || (n = f->getchar()) < 0) { delete f; f = NULL; k--; continue; }
-                char tmp = *(c-1);
+            case 255: {
+                if (!t || (n = reader.get()) < 0) {
+                    inputValid = false;
+                    k--;
+                    continue;
+                }
+                char tmp = *(c - 1);
                 memset(c, tmp, n);
-                for(int i = 0; i<n; i++, k++) memcpy(&world[k], t, sizeof(sqr));
+                for (int i = 0; i < n; i++, k++) {
+                    memcpy(&world[k], t, sizeof(sqr));
+                }
                 k--;
                 break;
             }
-            case 254: // only in MAPVERSION<=2
-            {
-                if(!t) { delete f; f = NULL; k--; continue; }
-                *c = *(c-1);
+            case 254: { // only in MAPVERSION<=2
+                if (!t) {
+                    inputValid = false;
+                    k--;
+                    continue;
+                }
+                *c = *(c - 1);
                 memcpy(s, t, sizeof(sqr));
-                s->r = s->g = s->b = f->getchar();
-                f->getchar();
+                int r = reader.get();
+                int g = reader.get();
+                int b = reader.get();
+                if (r < 0 || g < 0 || b < 0) {
+                    inputValid = false;
+                    k--;
+                    continue;
+                }
+                s->r = r;
+                s->g = g;
+                s->b = b;
+                reader.get(); // Discard the extra byte
                 break;
             }
-            case SOLID:
-            {
+            case SOLID: {
                 *c = 127;
                 s->type = SOLID;
-                s->wtex = f->getchar();
-                s->vdelta = f->getchar();
-                if(hdr.version<=2) { f->getchar(); f->getchar(); }
+                s->wtex = reader.get();
+                s->vdelta = reader.get();
+                if (hdr.version <= 2) {
+                    reader.get();
+                    reader.get();
+                }
                 s->ftex = DEFAULT_FLOOR;
                 s->ctex = DEFAULT_CEIL;
                 s->utex = s->wtex;
@@ -466,115 +608,147 @@ bool load_world(char *mname)        // still supports all map formats that have 
                 s->ceil = 16;
                 break;
             }
-            default:
-            {
-                if(type<0 || type>=MAXTYPE)
-                {
+            default: {
+                if (type < 0 || type >= MAXTYPE) {
                     conoutf("while reading map at %d: type %d out of range", k, type);
-                    delete f;
-                    f = NULL;
+                    inputValid = false;
                     k--;
                     continue;
                 }
                 s->type = type;
-                s->floor = f->getchar();
-                s->ceil = f->getchar();
-                if(s->floor>=s->ceil) s->floor = s->ceil-1;  // for pre 12_13
+                s->floor = reader.get();
+                s->ceil = reader.get();
+                if (s->floor >= s->ceil) {
+                    s->floor = s->ceil - 1;
+                }
                 diff = s->ceil - s->floor;
-                *c = s->floor; // FIXME
-                s->wtex = f->getchar();
-                s->ftex = f->getchar();
-                s->ctex = f->getchar();
-                if(hdr.version<=2) { f->getchar(); f->getchar(); }
-                s->vdelta = f->getchar();
-                s->utex = (hdr.version>=2) ? f->getchar() : s->wtex;
-                s->tag = (hdr.version>=5) ? f->getchar() : 0;
+                *c = s->floor;
+                s->wtex = reader.get();
+                s->ftex = reader.get();
+                s->ctex = reader.get();
+                if (hdr.version <= 2) {
+                    reader.get();
+                    reader.get();
+                }
+                s->vdelta = reader.get();
+                s->utex = (hdr.version >= 2) ? reader.get() : s->wtex;
+                s->tag = (hdr.version >= 5) ? reader.get() : 0;
             }
         }
-        if ( type != SOLID && diff > 6 )
-        {
-            // Lucas (10mar2013): Removed "pow2" because it was too strict
-            if (diff > MAXMHEIGHT) Hhits += (diff-MAXMHEIGHT)*n;
+
+        if (type != SOLID && diff > 6) {
+            if (diff > MAXMHEIGHT) {
+                Hhits += (diff - MAXMHEIGHT) * n;
+            }
             Ma += n;
             Mv += diff * n;
         }
+
         s->defer = 0;
         t = s;
         texuse[s->wtex] = 1;
-        if(!SOLID(s)) texuse[s->utex] = texuse[s->ftex] = texuse[s->ctex] = 1;
-    }
-    Mh = Ma ? (float)Mv/Ma : 0;
-    if(f) delete f;
-    c2skeepalive();
-    loopk(8) mapdims[k] = k < 2 ? ssize : 0;
-    loopk(cubicsize) if (world[k].type != SOLID)
-    {
-        int cwx = k%ssize,
-            cwy = k/ssize;
-        if(cwx < mapdims[0]) mapdims[0] = cwx;
-        if(cwy < mapdims[1]) mapdims[1] = cwy;
-        if(cwx > mapdims[2]) mapdims[2] = cwx;
-        if(cwy > mapdims[3]) mapdims[3] = cwy;
-        if(world[k].floor != -128 && world[k].floor < mapdims[6]) mapdims[6] = world[k].floor;
-        if(world[k].ceil  > mapdims[7]) mapdims[7] = world[k].ceil;
 
+        if (!SOLID(s)) {
+            texuse[s->utex] = texuse[s->ftex] = texuse[s->ctex] = 1;
+        }
     }
-    loopk(2) mapdims[k+4] = mapdims[k+2] + 1 - mapdims[k]; // 8..15 ^= 8 cubes - minimal X/Y == 2 - != 0 !!
+
+    Mh = Ma ? (float)Mv / Ma : 0;
+
+    c2skeepalive();
+
+    // Calculate map dimensions
+    loopk(8) mapdims[k] = k < 2 ? ssize : 0;
+
+    for (int k = 0; k < cubicsize; k++) {
+        if (world[k].type != SOLID) {
+            int cwx = k % ssize;
+            int cwy = k / ssize;
+            if (cwx < mapdims[0]) mapdims[0] = cwx;
+            if (cwy < mapdims[1]) mapdims[1] = cwy;
+            if (cwx > mapdims[2]) mapdims[2] = cwx;
+            if (cwy > mapdims[3]) mapdims[3] = cwy;
+            if (world[k].floor != -128 && world[k].floor < mapdims[6]) {
+                mapdims[6] = world[k].floor;
+            }
+            if (world[k].ceil > mapdims[7]) {
+                mapdims[7] = world[k].ceil;
+            }
+        }
+    }
+
+    for (int k = 0; k < 2; k++) {
+        mapdims[k + 4] = mapdims[k + 2] + 1 - mapdims[k];
+    }
+
     calclight();
-    conoutf("read map %s rev %d (%d milliseconds)", cgzname, hdr.maprevision, watch.stop());
-    conoutf("%s", hdr.maptitle);
-    pushscontext(IEXC_MAPCFG); // untrusted altogether
+
+    pushscontext(IEXC_MAPCFG);
     per_idents = false;
     neverpersist = true;
+
     execfile("config/default_map_settings.cfg");
     execfile(pcfname);
     execfile(mcfname);
+
     neverpersist = false;
     per_idents = true;
     popscontext();
 
     c2skeepalive();
 
-    watch.start();
-    loopi(256) if(texuse[i]) lookupworldtexture(i, false);
-    int texloadtime = watch.stop();
+    // watch.start();
+    for (int i = 0; i < 256; i++){
+        if (texuse[i]) {
+            lookupworldtexture(i, false);
+        }
+    }
+    // int texloadtime = watch.stop();
 
     c2skeepalive();
 
-    watch.start();
+    // watch.start();
     preload_mapmodels(false);
-    int mdlloadtime = watch.stop();
+    // int mdlloadtime = watch.stop();
 
     c2skeepalive();
 
-    watch.start();
+    // watch.start();
     audiomgr.preloadmapsounds(false);
-    int audioloadtime = watch.stop();
+    // int audioloadtime = watch.stop();
 
     c2skeepalive();
 
-    watch.start();
+    // watch.start();
 
     c2skeepalive();
 
     loadsky("", true);
 
-    watch.start();
-    loopi(256) if(texuse[i]) lookupworldtexture(i, false);
-    printf("loaded textures (%d milliseconds)\n", texloadtime+watch.stop());
+    // watch.start();
+    for (int i = 0; i < 256; i++){
+        if (texuse[i]) {
+            lookupworldtexture(i, false);
+        }
+    }
     c2skeepalive();
-    watch.start();
+
+    // watch.start();
     preload_mapmodels(false);
-    printf("loaded mapmodels (%d milliseconds)\n", mdlloadtime+watch.stop());
+
     c2skeepalive();
-    watch.start();
+
+    // watch.start();
     audiomgr.preloadmapsounds(false);
-    printf("loaded mapsounds (%d milliseconds)\n", audioloadtime+watch.stop());
+
     c2skeepalive();
 
     defformatstring(startmillis)("%d", millis_());
     alias("gametimestart", startmillis);
     startmap(mname);
+
+    // conoutf("read map %s rev %d (%d milliseconds)", cgzname, hdr.maprevision, watch.stop());
+    conoutf("map loaded: %s", hdr.maptitle);
     return true;
 }
 
@@ -586,34 +760,70 @@ mapstats *loadmapstats(const char *filename, bool getlayout)
     static uchar *enttypes = NULL;
     static short *entposs = NULL;
 
-    DELETEA(enttypes);
-    loopi(MAXENTTYPES) s.entcnt[i] = 0;
-    loopi(3) s.spawns[i] = 0;
-    loopi(2) s.flags[i] = 0;
+    if (enttypes) {
+        delete[] enttypes;
+        enttypes = NULL;
+    }
+
+    for (int i = 0; i < MAXENTTYPES; i++) {
+        s.entcnt[i] = 0;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        s.spawns[i] = 0;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        s.flags[i] = 0;
+    }
 
     stream *f = opengzfile(filename, "rb");
-    if(!f) return NULL;
+    if (!f) {
+        return NULL;
+    }
+
     memset(&s.hdr, 0, sizeof(header));
-    if(f->read(&s.hdr, sizeof(header)-sizeof(int)*16)!=sizeof(header)-sizeof(int)*16 || (strncmp(s.hdr.head, "CUBE", 4) && strncmp(s.hdr.head, "ACMP",4))) { delete f; return NULL; }
+    
+    if (f->read(&s.hdr, (sizeof(header) - sizeof(int) * 16)) != (sizeof(header) - sizeof(int) * 16) || (strncmp(s.hdr.head, "CUBE", 4) && strncmp(s.hdr.head, "ACMP",4))) {
+        delete f;
+        return NULL;
+    }
+    
     lilswap(&s.hdr.version, 4);
-    if(s.hdr.version>MAPVERSION || s.hdr.numents > MAXENTITIES || (s.hdr.version>=4 && f->read(&s.hdr.waterlevel, sizeof(int)*16)!=sizeof(int)*16)) { delete f; return NULL; }
-    if((s.hdr.version==7 || s.hdr.version==8) && !f->seek(sizeof(char)*128, SEEK_CUR)) { delete f; return NULL; }
-    if(s.hdr.version>=4)
-    {
+    if (s.hdr.version > MAPVERSION || s.hdr.numents > MAXENTITIES || (s.hdr.version >= 4 && f->read(&s.hdr.waterlevel, sizeof(int)*16)!=sizeof(int)*16)) {
+        delete f;
+        return NULL;
+    }
+    
+    if ((s.hdr.version == 7 || s.hdr.version == 8) && !f->seek(sizeof(char) * 128, SEEK_CUR)) {
+        delete f;
+        return NULL;
+    }
+    
+    if(s.hdr.version>=4) {
         lilswap(&s.hdr.waterlevel, 1);
         lilswap(&s.hdr.maprevision, 2);
     }
-    else s.hdr.waterlevel = -100000;
+    else {
+        s.hdr.waterlevel = -100000;
+    }
+
     entity e;
     enttypes = new uchar[s.hdr.numents];
     entposs = new short[s.hdr.numents * 3];
-    loopi(s.hdr.numents)
-    {
+    for (int i = 0; i < s.hdr.numents; i++) {
         f->read(&e, sizeof(persistent_entity));
         lilswap((short *)&e, 4);
         TRANSFORMOLDENTITIES(s.hdr)
-        if(e.type == PLAYERSTART && (e.attr2 == 0 || e.attr2 == 1 || e.attr2 == 100)) s.spawns[e.attr2 == 100 ? 2 : e.attr2]++;
-        if(e.type == CTF_FLAG && (e.attr2 == 0 || e.attr2 == 1)) { s.flags[e.attr2]++; s.flagents[e.attr2] = i; }
+        if (e.type == PLAYERSTART && (e.attr2 == 0 || e.attr2 == 1 || e.attr2 == 100)) {
+            s.spawns[e.attr2 == 100 ? 2 : e.attr2]++;
+        }
+
+        if (e.type == CTF_FLAG && (e.attr2 == 0 || e.attr2 == 1)) {
+            s.flags[e.attr2]++;
+            s.flagents[e.attr2] = i;
+        }
+        
         s.entcnt[e.type]++;
         enttypes[i] = e.type;
         entposs[i * 3] = e.x; entposs[i * 3 + 1] = e.y; entposs[i * 3 + 2] = e.z + e.attr1;
@@ -621,8 +831,7 @@ mapstats *loadmapstats(const char *filename, bool getlayout)
     DELETEA(testlayout);
     int minfloor = 0;
     int maxceil = 0;
-    if(s.hdr.sfactor <= LARGEST_FACTOR && s.hdr.sfactor >= SMALLEST_FACTOR)
-    {
+    if(s.hdr.sfactor <= LARGEST_FACTOR && s.hdr.sfactor >= SMALLEST_FACTOR) {
         testlayout_factor = s.hdr.sfactor;
         int layoutsize = 1 << (testlayout_factor * 2);
         bool fail = false;
@@ -632,66 +841,100 @@ mapstats *loadmapstats(const char *filename, bool getlayout)
         char floor = 0, ceil;
         int diff = 0;
         Mvolume = Marea = SHhits = 0;
-        loopk(layoutsize)
-        {
+        for (int k = 0; k < layoutsize; k++) {
             char *c = testlayout + k;
             int type = f->getchar();
             int n = 1;
-            switch(type)
-            {
-                case 255:
-                {
-                    if(!t || (n = f->getchar()) < 0) { fail = true; break; }
-                    memset(c, *t, n);
-                    k += n - 1;
+            switch(type) {
+            case 255: {
+                if(!t || (n = f->getchar()) < 0) { fail = true; break; }
+                memset(c, *t, n);
+                k += n - 1;
+                break;
+            }
+            case 254: {// only in MAPVERSION<=2
+                if (!t) {
+                    fail = true;
                     break;
                 }
-                case 254: // only in MAPVERSION<=2
-                    if(!t) { fail = true; break; }
-                    *c = *t;
-                    f->getchar(); f->getchar();
-                    break;
-                default:
-                    if(type<0 || type>=MAXTYPE)  { fail = true; break; }
-                    floor = f->getchar();
-                    ceil = f->getchar();
-                    if(floor >= ceil && ceil > -128) floor = ceil - 1;  // for pre 12_13
-                    diff = ceil - floor;
-                    if(type == FHF) floor = -128;
-                    if(floor!=-128 && floor<minfloor) minfloor = floor;
-                    if(ceil>maxceil) maxceil = ceil;
-                    f->getchar(); f->getchar();
-                    if(s.hdr.version>=2) f->getchar();
-                    if(s.hdr.version>=5) f->getchar();
-
-                case SOLID:
-                    *c = type == SOLID ? 127 : floor;
-                    f->getchar(); f->getchar();
-                    if(s.hdr.version<=2) { f->getchar(); f->getchar(); }
-                    break;
+                *c = *t;
+                f->getchar();
+                f->getchar();
+                break;
             }
-            if ( type != SOLID && diff > 6 )
-            {
+            default: {
+                if (type < 0 || type >= MAXTYPE) {
+                    fail = true;
+                    break;
+                }
+                floor = f->getchar();
+                ceil = f->getchar();
+                if (floor >= ceil && ceil > -128) {
+                    floor = ceil - 1;  // for pre 12_13
+                }
+                
+                diff = ceil - floor;
+                if (type == FHF) {
+                    floor = -128;
+                }
+                
+                if (floor != -128 && floor < minfloor) {
+                    minfloor = floor;
+                }
+                
+                if (ceil > maxceil) {
+                    maxceil = ceil;
+                }
+
+                f->getchar(); f->getchar();
+                
+                if (s.hdr.version >= 2) {
+                    f->getchar();
+                }
+
+                if (s.hdr.version >= 5) {
+                    f->getchar();
+                }
+            }
+            case SOLID: {
+                *c = type == SOLID ? 127 : floor;
+                f->getchar(); f->getchar();
+                if (s.hdr.version <= 2) {
+                    f->getchar();
+                    f->getchar();
+                }
+                break;
+            }
+            }
+            if (type != SOLID && diff > 6) {
                 // Lucas (10mar2013): Removed "pow2" because it was too strict
                 if (diff > MAXMHEIGHT) SHhits += /*pow2*/(diff-MAXMHEIGHT)*n;
                 Marea += n;
                 Mvolume += diff * n;
             }
-            if(fail) break;
+            if (fail) {
+                break;
+            }
             t = c;
         }
-        if(fail) { DELETEA(testlayout); }
-        else
-        {
+        if (fail) {
+            if (testlayout) {
+                delete[] testlayout;
+                testlayout = NULL;
+            }
+        }
+        else {
             Mheight = Marea ? (float)Mvolume/Marea : 0;
             Mopen = checkarea(testlayout_factor, testlayout);
         }
     }
-    if(getlayout)
-    {
-        DELETEA(maplayout);
-        if (testlayout)
-        {
+    if(getlayout) {
+        if (maplayout) {
+            delete[] maplayout;
+            maplayout = NULL;
+        }
+
+        if (testlayout) {
             maplayout_factor = testlayout_factor;
             extern int maplayoutssize;
             maplayoutssize = 1 << testlayout_factor;
@@ -699,17 +942,24 @@ mapstats *loadmapstats(const char *filename, bool getlayout)
             maplayout = new char[layoutsize + 256];
             memcpy(maplayout, testlayout, layoutsize * sizeof(char));
 
-            loopk(8) mapdims[k] = k < 2 ? maplayoutssize : 0;
-            loopk(layoutsize) if (testlayout[k] != 127)
-            {
-                int cwx = k%maplayoutssize,
-                cwy = k/maplayoutssize;
-                if(cwx < mapdims[0]) mapdims[0] = cwx;
-                if(cwy < mapdims[1]) mapdims[1] = cwy;
-                if(cwx > mapdims[2]) mapdims[2] = cwx;
-                if(cwy > mapdims[3]) mapdims[3] = cwy;
+            for (int k = 0; k < 8; k++) {
+                mapdims[k] = k < 2 ? maplayoutssize : 0;
             }
-            loopk(2) mapdims[k+4] = mapdims[k+2] - mapdims[k];
+
+            for (int k = 0; k < layoutsize; k++) {
+                if (testlayout[k] != 127) {
+                    int cwx = k%maplayoutssize,
+                    cwy = k/maplayoutssize;
+                    if(cwx < mapdims[0]) mapdims[0] = cwx;
+                    if(cwy < mapdims[1]) mapdims[1] = cwy;
+                    if(cwx > mapdims[2]) mapdims[2] = cwx;
+                    if(cwy > mapdims[3]) mapdims[3] = cwy;
+                }
+            }
+            for (int k = 0; k < 2; k++) {
+                mapdims[k+4] = mapdims[k+2] - mapdims[k];
+            }
+
             mapdims[6] = minfloor;
             mapdims[7] = maxceil;
         }

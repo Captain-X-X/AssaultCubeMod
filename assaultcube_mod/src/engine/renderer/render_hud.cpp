@@ -104,9 +104,9 @@ void drawradaricon(float x, float y, float s, int col, int row)
 void drawctficon(float x, float y, float s, int col, int row, float ts, int alpha)
 {
     static Texture *ctftex = NULL, *htftex = NULL, *ktftex = NULL;
-    if(!ctftex) ctftex = g_TextureMgr.load("packages/misc/ctficons.png", 3);
-    if(!htftex) htftex = g_TextureMgr.load("packages/misc/htficons.png", 3);
-    if(!ktftex) ktftex = g_TextureMgr.load("packages/misc/ktficons.png", 3);
+    if(!ctftex) ctftex = g_TextureMgr.load("misc/ctficons.png", 3);
+    if(!htftex) htftex = g_TextureMgr.load("misc/htficons.png", 3);
+    if(!ktftex) ktftex = g_TextureMgr.load("misc/ktficons.png", 3);
     glColor4ub(255, 255, 255, alpha);
     
     if(m_htf) {
@@ -165,7 +165,7 @@ VAR(showmap, 0, 0, 1);
 void drawscope(bool preload)
 {
     static Texture *scopetex = NULL;
-    if(!scopetex) scopetex = g_TextureMgr.load("packages/misc/scope.png", 3);
+    if(!scopetex) scopetex = g_TextureMgr.load("misc/scope.png", 3);
     if(preload) return;
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glBindTexture(GL_TEXTURE_2D, scopetex->getId());
@@ -248,9 +248,9 @@ Texture *crosshairs[CROSSHAIR_NUM] = { NULL }; // weapon specific crosshairs
 
 Texture *loadcrosshairtexture(const char *c)
 {
-    defformatstring(p)("packages/crosshairs/%s", c);
+    defformatstring(p)("crosshairs/%s", c);
     Texture *crosshair = g_TextureMgr.load(p, 3);
-    if(crosshair==notexture) crosshair = g_TextureMgr.load("packages/crosshairs/default.png", 3);
+    if(crosshair==notexture) crosshair = g_TextureMgr.load("crosshairs/default.png", 3);
     return crosshair;
 }
 
@@ -700,12 +700,12 @@ void drawradar_vicinity(playerent *p, int w, int h)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glColor3f(1, 1, 1);
     static Texture *bordertex = NULL;
-    if(!bordertex) bordertex = g_TextureMgr.load("packages/misc/compass-base.png", 3);
+    if(!bordertex) bordertex = g_TextureMgr.load("misc/compass-base.png", 3);
     quad(bordertex->getId(), centerpos.x-halfviewsize-16, centerpos.y-halfviewsize-16, radarviewsize+32, 0, 0, 1, 1);
     if(!hidecompass)
     {
         static Texture *compasstex = NULL;
-        if(!compasstex) compasstex = g_TextureMgr.load("packages/misc/compass-rose.png", 3);
+        if(!compasstex) compasstex = g_TextureMgr.load("misc/compass-rose.png", 3);
         glPushMatrix();
         glTranslatef(centerpos.x, centerpos.y, 0);
         glRotatef(-camera1->viewAngles.y, 0, 0, 1);
@@ -726,7 +726,7 @@ void drawteamicons(int w, int h, bool spect)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glColor3f(1, 1, 1);
     static Texture *icons = NULL;
-    if(!icons) icons = g_TextureMgr.load("packages/misc/teamicons.png", 3);
+    if(!icons) icons = g_TextureMgr.load("misc/teamicons.png", 3);
     quad(icons->getId(), VIRTW-VIRTH/12-10, 10, VIRTH/12, team_base(spect ? players[player1->followplayercn]->team : player1->team) ? 0.5f : 0, 0, 0.49f, 1.0f);
 }
 
@@ -765,7 +765,7 @@ void drawscores()
     static float time=0;
     if(!medals_arrived) {time=0; return;} else if(time > 5){time=0; medals_arrived=0;}
     static Texture *tex = NULL;
-    if(!tex) tex = g_TextureMgr.load("packages/misc/nice_medals.png", 4);
+    if(!tex) tex = g_TextureMgr.load("misc/nice_medals.png", 4);
     time+=((float)(curtime))/1000;
     float vw=VIRTW*7/4,vh=VIRTH*7/4;
     glPushAttrib(GL_COLOR_BUFFER_BIT);
@@ -833,7 +833,7 @@ void gl_drawhud(int w, int h, int curfps, int nquads, int curvert, bool underwat
     if(lastmillis < damageblendmillis)
     {
         static Texture *damagetex = NULL;
-        if(!damagetex) damagetex = g_TextureMgr.load("packages/misc/damage.png", 3);
+        if(!damagetex) damagetex = g_TextureMgr.load("misc/damage.png", 3);
 
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_TEXTURE_2D);
@@ -1128,7 +1128,7 @@ Texture* g_StartScreenTexture = nullptr;
 void loadingscreen(const char *fmt, ...)
 {
     if (g_StartScreenTexture == nullptr) {
-        g_StartScreenTexture = g_TextureMgr.load("packages/misc/startscreen.png", 3);;
+        g_StartScreenTexture = g_TextureMgr.load("misc/startscreen.png", 3);;
     }
 
     glEnable(GL_TEXTURE_2D);

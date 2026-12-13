@@ -62,8 +62,9 @@ void toggleedit(bool force)
     if(!force) addmsg(SV_EDITMODE, "ri", editing);
 }
 
-void edittoggle() { toggleedit(false); }
-
+void edittoggle() {
+    toggleedit(false);
+}
 COMMAND(edittoggle, "");
 
 bool correctsel(block &s)                                       // ensures above invariant

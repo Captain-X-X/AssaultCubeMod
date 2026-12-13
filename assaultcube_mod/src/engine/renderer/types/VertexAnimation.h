@@ -3,7 +3,7 @@
 #include "maths/VectorMaths.h"
 #include "maths/MatrixMaths.h"
 
-enum { 
+enum ANimationIDs_t : short { 
     ANIM_IDLE = 0, 
     ANIM_RUN, 
     ANIM_ATTACK, 
@@ -46,50 +46,83 @@ enum {
 #define ANIM_PARTICLE    (1<<16)
 #define ANIM_DYNALLOC    (1<<17)
 
-struct animstate  // used for animation blending of animated characters
+/*
+* ==========
+* used for animation blending of animated characters
+* ==========
+*/
+struct animstate
 {
     int anim, frame, range, basetime;
     float speed;
-    animstate() { reset(); }
-    void reset() { anim = frame = range = basetime = 0; speed = 100.0f; };
 
-    bool operator==(const animstate &o) const { return frame==o.frame && range==o.range && basetime==o.basetime && speed==o.speed; }
-    bool operator!=(const animstate &o) const { return frame!=o.frame || range!=o.range || basetime!=o.basetime || speed!=o.speed; }
+    animstate();
+    ~animstate();
+    
+    void reset();
+    bool operator==(const animstate &o) const;
+    bool operator!=(const animstate &o) const;
 };
 
+/*
+* ==========
+* 
+* ==========
+*/
 struct anpos
 {
     int fr1, fr2;
     float t;
 
-    void setframes(const animstate &as);
-    bool operator==(const anpos &a) const { return fr1==a.fr1 && fr2==a.fr2 && (fr1==fr2 || t==a.t); }
-    bool operator!=(const anpos &a) const { return fr1!=a.fr1 || fr2!=a.fr2 || (fr1!=fr2 && t!=a.t); }
+    void setframes(const animstate& as);
+    bool operator==(const anpos& a) const;
+    bool operator!=(const anpos& a) const;
 };
 
+/*
+* ==========
+* 
+* ==========
+*/
 struct animinfo
 {
     int frame, range;
     float speed;
 };
 
+/*
+* ==========
+* 
+* ==========
+*/
 struct particleemitter
 {
     int type, args[2], seed, lastemit;
 
-    particleemitter() : type(-1), seed(-1), lastemit(-1)
+    particleemitter() 
+        : type(-1), seed(-1), lastemit(-1)
     {
         memset(args, 0, sizeof(args));
     }
 };
 
+/*
+* ==========
+* 
+* ==========
+*/
 struct tag
 {
     char *name;
     vec3_t pos;
     float transform[3][3];
 
-    tag() : name(NULL) {}
+    tag() 
+        : name(NULL)
+    {
+
+    }
+
     ~tag() 
     {
         if (name) {
@@ -114,14 +147,23 @@ struct tag
     }
 };
 
-// class ModelPart;
+/*
+* ==========
+* 
+* ==========
+*/
 struct linkedpart
 {
     class Mesh* p;
     particleemitter *emitter;
     vec3_t *pos;
 
-    linkedpart() : p(NULL), emitter(NULL), pos(NULL) {}
+    linkedpart()
+        : p(NULL), emitter(NULL), pos(NULL)
+    {
+
+    }
+
     ~linkedpart() 
     {
         if (emitter) {
@@ -131,6 +173,11 @@ struct linkedpart
     }
 };
 
+/*
+* ==========
+* 
+* ==========
+*/
 class Model;
 struct modelattach
 {
@@ -138,9 +185,23 @@ struct modelattach
     vec3_t *pos;
     Model* pModel;
 
-    modelattach() : tag(NULL), name(NULL), pos(NULL), pModel(NULL) {}
-    modelattach(const char *tag, const char *name) : tag(tag), name(name), pos(NULL), pModel(NULL) {}
-    modelattach(const char *tag, vec3_t *pos) : tag(tag), name(NULL), pos(pos), pModel(NULL) {}
+    modelattach()
+        : tag(NULL), name(NULL), pos(NULL), pModel(NULL)
+    {
+
+    }
+
+    modelattach(const char* tag, const char* name)
+        : tag(tag), name(name), pos(NULL), pModel(NULL)
+    {
+
+    }
+    
+    modelattach(const char* tag, vec3_t* pos)
+        : tag(tag), name(NULL), pos(pos), pModel(NULL)
+    {
+
+    }
 };
 
 #endif

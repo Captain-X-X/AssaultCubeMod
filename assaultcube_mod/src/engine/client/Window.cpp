@@ -125,6 +125,7 @@ bool CWindow::reload()
 void CWindow::destroy()
 {
     if(m_created) {
+        m_shouldExit = true;
         SDL_GL_DeleteContext(m_pGLContext);
         SDL_DestroyWindow(m_pWindow);
         SDL_Quit();

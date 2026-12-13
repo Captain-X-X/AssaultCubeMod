@@ -21,28 +21,67 @@ VAR(al_rollofffactor, 0, 100, 1000000);
 // ogg compat
 static size_t oggcallbackread(void *ptr, size_t size, size_t nmemb, void *datasource)
 {
-    stream *s = (stream *)datasource;
-    return s ? s->read(ptr, int(size*nmemb))/size : 0;
+    ResourceBufferReader* reader = static_cast<ResourceBufferReader*>(datasource);
+    if (size == 0 || nmemb == 0) {
+        return 0;
+    }
+    if (nmemb > SIZE_MAX / size) {
+        return 0;
+    }
+
+    size_t bytes = size * nmemb;
+    size_t remaining = reader->size() - reader->getOffset();
+    bytes = min(bytes, remaining);
+    reader->read(ptr, bytes);
+
+    return bytes / size;
 }
 
 static int oggcallbackseek(void *datasource, ogg_int64_t offset, int whence)
 {
-    stream *s = (stream *)datasource;
-    return s && s->seek(long(offset), whence) ? 0 : -1;
+    ResourceBufferReader* reader = static_cast<ResourceBufferReader*>(datasource);
+    ogg_int64_t position;
+
+    switch (whence) {
+        case SEEK_SET: {
+            position = offset;
+            break;
+        }
+        case SEEK_CUR: {
+            position = static_cast<ogg_int64_t>(reader->getOffset()) + offset;
+            break;
+        }
+        case SEEK_END: {
+            position = static_cast<ogg_int64_t>(reader->size()) + offset;
+            break;
+        }
+        default: { return -1; }
+    }
+
+    if (position < 0 || static_cast<uint64_t>(position) > reader->size()) {
+        return -1;
+    }
+
+    reader->setOffset(static_cast<size_t>(position));
+
+    return 0;
 }
 
 static int oggcallbackclose(void *datasource)
 {
-    stream *s = (stream *)datasource;
-    if(!s) return -1;
-    delete s;
+    // stream *s = (stream *)datasource;
+    // if(!s) return -1;
+    // delete s;
     return 0;
 }
 
 static long oggcallbacktell(void *datasource)
 {
-    stream *s = (stream *)datasource;
-    return s ? s->tell() : -1;
+    auto* reader = static_cast<ResourceBufferReader*>(datasource);
+    if (reader->getOffset() > LONG_MAX) {
+        return -1;
+    }
+    return static_cast<long>(reader->getOffset());
 }
 
 ov_callbacks oggcallbacks = { oggcallbackread, oggcallbackseek, oggcallbackclose, oggcallbacktell }; 
@@ -191,7 +230,7 @@ bool SoundLoader::stream(ALuint bufid)
 bool SoundLoader::update()
 {
     // ASSERT(valid);
-    if(!isopen || !playing()) return false;
+    if (!isopen || !playing()) return false;
     
     // update buffer queue
     ALint processed;
@@ -205,39 +244,34 @@ bool SoundLoader::update()
         if(active) alSourceQueueBuffers(src->id, 1, &buffer);
     }
 
-    if(active)
-    {
+    if(active) {
         // fade in
-        if(startmillis > 0)
-        {
+        if(startmillis > 0) {
             const float start = (lastmillis-startmillis)/(float)startfademillis;
-            if(start>=0.00f && start<=1.00001f)
-            {
+            if(start>=0.00f && start<=1.00001f) {
                 setgain(start);
                 return true;
             }
         }
 
         // fade out
-        if(endmillis > 0)
-        {
-            if(lastmillis<=endmillis) // set gain
-            {
+        if(endmillis > 0) {
+            if(lastmillis<=endmillis) { // set gain
                 const float end = (endmillis-lastmillis)/(float)endfademillis;
-                if(end>=-0.00001f && end<=1.00f)
-                {
+                if(end>=-0.00001f && end<=1.00f) {
                     setgain(end);
                     return true;
                 }
             }
-            else  // stop
-            {
+            else { // stop
                 active = false;
             }
         }
     }
 
-    if(!active) reset(); // reset stream if the end is reached
+    if (!active) { // reset stream if the end is reached
+        reset();
+    }
     return active;
 }
 
@@ -557,41 +591,34 @@ bool sbuffer::load(bool trydl)
     if(id) return true;
     alclearerr();
     alGenBuffers(1, &id);
-    if(!ALERR)
-    {
-        const char *exts[] = { "", ".wav", ".ogg" };
+    if(!ALERR) {
+        const char *exts[] = {
+            "",
+            ".wav",
+            ".ogg"
+        };
         string filepath;
-        loopk(2)
-        {
-            loopi(sizeof(exts)/sizeof(exts[0]))
-            {
-                formatstring(filepath)("packages/audio/%s%s", name, exts[i]);
-                stream *f = openfile(path(filepath), "rb");
-                // if(!f && k>0 && trydl) // only try donwloading after trying all extensions
-                // {
-                //     // requirepackage(PCK_AUDIO, filepath);
-                //     bool skip = false;
-                //     loopj(sizeof(exts)/sizeof(exts[0])) if(strstr(name, exts[j])) skip = true;  // don't try extensions if name already has a known extension
-                //     if(skip) break;
-                //     continue;
-                // }
-                if(!f) continue;
-
+        for (int k = 0; k < 2; k++) {
+            for (int i = 0; i < sizeof(exts)/sizeof(exts[0]); i++) {
+                formatstring(filepath)("audio/%s%s", name, exts[i]);
+                
+                std::vector<char> soundFileData;
+                if (!g_ResourceMgr.getFileData(filepath, soundFileData)) {
+                    // printf("failed to load sound: %s\n", filepath);
+                    continue;
+                }
+                // printf("loaded sound: %s\n", filepath);
+                ResourceBufferReader soundDataReader(soundFileData);
                 size_t len = strlen(filepath);
-                if(len >= 4 && !strcasecmp(filepath + len - 4, ".ogg"))
-                {
+                if(len >= 4 && !strcasecmp(filepath + len - 4, ".ogg")) {
                     OggVorbis_File oggfile;
-                    if(!ov_open_callbacks(f, &oggfile, NULL, 0, oggcallbacks))
-                    {
+                    if(!ov_open_callbacks(&soundDataReader, &oggfile, NULL, 0, oggcallbacks)) {
                         vorbis_info *info = ov_info(&oggfile, -1);
-
                         const size_t BUFSIZE = 32*1024;
                         vector<char> buf;
                         int bitstream;
                         long bytes;
-
-                        do
-                        {
+                        do {
                             char buffer[BUFSIZE];
                             bytes = ov_read(&oggfile, buffer, BUFSIZE, isbigendian(), 2, 1, &bitstream);
                             loopi(bytes) buf.add(buffer[i]);
@@ -600,53 +627,49 @@ bool sbuffer::load(bool trydl)
                         alBufferData(id, info->channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, buf.getbuf(), buf.length(), info->rate);
                         ov_clear(&oggfile);
                     }
-                    else
-                    {
-                        delete f;
+                    else {
+                        // delete f;
                         continue;
                     }
                 }
-                else
-                {
+                else {
                     SDL_AudioSpec wavspec;
                     uint32_t wavlen;
                     uint8_t *wavbuf;
+                    SDL_RWops* rw = SDL_RWFromConstMem(soundFileData.data(), (int)soundFileData.size());
 
-                    if(!SDL_LoadWAV_RW(f->rwops(), 1, &wavspec, &wavbuf, &wavlen))
-                    {
+                    if(!SDL_LoadWAV_RW(rw, 1, &wavspec, &wavbuf, &wavlen)) {
                         SDL_ClearError();
                         continue;
                     }
 
                     ALenum format;
-                    switch(wavspec.format) // map wav header to openal format
-                    {
-                        case AUDIO_U8:
-                        case AUDIO_S8:
-                            format = wavspec.channels==2 ? AL_FORMAT_STEREO8 : AL_FORMAT_MONO8;
-                            break;
-                        case AUDIO_U16:
-                        case AUDIO_S16:
-                            format = wavspec.channels==2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
-                            break;
-                        default:
-                            SDL_FreeWAV(wavbuf);
-                            delete f;
-                            unload();
-                            return false;
+                    switch(wavspec.format) { // map wav header to openal format
+                    case AUDIO_U8:
+                    case AUDIO_S8:{
+                        format = wavspec.channels==2 ? AL_FORMAT_STEREO8 : AL_FORMAT_MONO8;
+                        break;
+                    }
+                    case AUDIO_U16:
+                    case AUDIO_S16: {
+                        format = wavspec.channels==2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
+                        break;
+                    }
+                    default: {
+                        SDL_FreeWAV(wavbuf);
+                        unload();
+                        return false;
+                    }
                     }
 
                     alBufferData(id, format, wavbuf, wavlen, wavspec.freq);
                     SDL_FreeWAV(wavbuf);
-                    delete f;
 
-                    if(ALERR)
-                    {
+                    if(ALERR) {
                         unload();
                         return false;
                     };
                 }
-
                 return true;
             }
         }

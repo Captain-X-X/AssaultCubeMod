@@ -533,9 +533,9 @@ void renderaboveheadicon(playerent *p)
     glTranslatef(p->origin.x, p->origin.y, p->origin.z+p->aboveeye);
     glRotatef(camera1->viewAngles.y-180, 0, 0, 1);
     glColor3f(1.0f, 0.0f, 0.0f);
-    Texture* tex = g_TextureMgr.load("packages/misc/com.png");
+    Texture* tex = g_TextureMgr.load("misc/com.png");
     // if(!tex) {
-    //     tex = textureload("packages/misc/com.png");
+    //     tex = textureload("misc/com.png");
     // }
     float s = aboveheadiconsize/100.0f;
     quad(tex->getId(), vec(s/2.0f, 0.0f, s), vec(s/-2.0f, 0.0f, 0.0f), 0.0f, 0.0f, 1.0f, 1.0f);
@@ -1293,13 +1293,13 @@ VARP(popdeadplayers, 0, 0, 1);
 void loadskin(const char *dir, const char *altdir, Texture *&skin) // model skin sharing
 {
     #define ifnoload if((skin = g_TextureMgr.load(path))==notexture)
-    defformatstring(path)("bin_unix/data/packages/models/%s/skin.jpg", dir);
+    defformatstring(path)("models/%s/skin.jpg", dir);
     ifnoload
     {
         strcpy(path+strlen(path)-3, "png");
         ifnoload
         {
-            formatstring(path)("bin_unix/data/packages/models/%s/skin.jpg", altdir);
+            formatstring(path)("models/%s/skin.jpg", altdir);
             ifnoload
             {
                 strcpy(path+strlen(path)-3, "png");
@@ -1498,7 +1498,7 @@ void renderclient(playerent *d, const char *mdlname, const char *vwepname, int t
 
 VARP(teamdisplaymode, 0, 1, 2);
 
-#define SKINBASE "bin_unix/data/packages/models/playermodels"
+#define SKINBASE "models/playermodels"
 VARP(hidecustomskins, 0, 0, 2);
 static vector<char*> playerskinlist;
 

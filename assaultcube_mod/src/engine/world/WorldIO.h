@@ -2,6 +2,8 @@
 #define WORLDIO_H
 #include "cube.h"
 
+bool IsValidMapName(char* name);
+
 void writemap(char *name, int size, uchar *data);
 void writecfggz(char *name, int size, int sizegz, uchar *data);
 uchar *readmap(char *name, int *size, int *revision);

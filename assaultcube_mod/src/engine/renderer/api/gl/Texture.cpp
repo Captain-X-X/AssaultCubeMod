@@ -5,6 +5,7 @@
 
 #include "client/Client.h"
 #include "lib/stb_image.h"
+#include "resource/ResourceManager.h"
 
 TextureManager g_TextureMgr;
 
@@ -157,7 +158,8 @@ COMMAND(texturereset, "");
 
 void texture(float *scale, char *name)
 {
-    std::string textureFilePath = "packages/textures/" + std::string(name);
+    // printf("textureFilePath: %s\n", name);
+    std::string textureFilePath = "textures/" + std::string(name);
     Texture tex0;
     tex0.preset(textureFilePath, 0, true, false, (*scale > 0 && *scale <= 2.0f) ? *scale : 1.0f);
     g_TextureMgr.add(tex0, true);
@@ -206,8 +208,17 @@ bool Texture::load(const std::string& file, int clamp, bool mipmap, bool canredu
     if (file.empty()) {
         return false;
     }
-    
-    unsigned char* data = stbi_load(file.c_str(), &m_width, &m_height, &m_bpp, 0);
+    // printf("texture: %s\n", file.c_str());
+    std::vector<char> textureBuffer;
+    if (!g_ResourceMgr.getFileData(file, textureBuffer)) {
+        printf("cant open file: %s\n", file.c_str());
+        return false;
+    }
+    // textureBuffer.push_back('\0');
+    // textureBuffer.shrink_to_fit();
+    // stbi_load_from_memory()
+    // unsigned char* data = stbi_load(file.c_str(), &m_width, &m_height, &m_bpp, 0);
+    unsigned char* data = stbi_load_from_memory((const stbi_uc*)textureBuffer.data(), (int)textureBuffer.size(), &m_width, &m_height, &m_bpp, 0);
     if (!data) {
         printf("fail to load texture: %s\n", file.c_str());
         return false;
@@ -221,6 +232,11 @@ bool Texture::load(const std::string& file, int clamp, bool mipmap, bool canredu
     unsigned int format = GL_GetTextureFormat(m_bpp);
     
     glGenTextures(1, &m_id);
+    if (m_id == 0) {
+        printf("failed to create texture!\n");
+        stbi_image_free(data);
+        return false;
+    }
     createtexture(m_id, m_width, m_height, (void*)data, clamp, mipmap, canreduce, format);
 
     // m_scale = scale / 1.0f;
@@ -311,11 +327,6 @@ bool Texture::isPreset() const
 {
     return m_preset;
 }
-
-// unsigned int Texture::getId() const
-// {
-//     return m_id;
-// }
 
 const std::string& Texture::getFileName() const
 {
@@ -498,7 +509,7 @@ void loadnotexture(char *c)
 {
     noworldtexture = notexture; // reset to default
     if(c[0]) {
-        defformatstring(p)("packages/textures/%s", c);
+        defformatstring(p)("textures/%s", c);
         noworldtexture_noptr.load(p);
         noworldtexture = &noworldtexture_noptr;
         if(noworldtexture==notexture) {
@@ -520,9 +531,9 @@ void guidetoggle()
         //if textures match original texture
         if(e_wall == NULL || e_floor == NULL || e_ceil == NULL) {
             //replace defaults with grid texures
-            e_wall = g_TextureMgr.load("packages/textures/map_editor/wall.png");
-            e_floor = g_TextureMgr.load("packages/textures/map_editor/floor.png");
-            e_ceil = g_TextureMgr.load("packages/textures/map_editor/ceil.png");
+            e_wall = g_TextureMgr.load("textures/map_editor/wall.png");
+            e_floor = g_TextureMgr.load("textures/map_editor/floor.png");
+            e_ceil = g_TextureMgr.load("textures/map_editor/ceil.png");
             conoutf("Guide: \f0on");
         }
         else {

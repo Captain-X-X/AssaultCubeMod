@@ -12,6 +12,8 @@
 // clinet
 #include "client/Client.h"
 
+#include "resource/ResourceManager.h"
+
 bool allowidentaccess(ident *id);
 char *exchangestr(char *o, const char *n) { delete[] o; return newstring(n); }
 void scripterr();
@@ -971,17 +973,19 @@ void resetcontext()
 
 bool execfile(const char *cfgfile)
 {
-    string s;
-    copystring(s, cfgfile);
+    std::string fileName = cfgfile;
+    fileName.shrink_to_fit();
+    copystring(&fileName[0], cfgfile);
     setcontext("file", cfgfile);
-    char *buf = loadfile(path(s), NULL);
-    if(!buf)
-    {
+    std::vector<char> buf;
+    if(!g_ResourceMgr.getFileData(fileName, buf)) {
         resetcontext();
+        printf("failed to exec script: %s\n", cfgfile);
         return false;
     }
-    execute(buf);
-    delete[] buf;
+    buf.shrink_to_fit();
+    buf.push_back('\0');
+    execute(buf.data());
     resetcontext();
     return true;
 }
@@ -1445,7 +1449,7 @@ void writecfg()
     extern Texture *crosshairs[CROSSHAIR_NUM];
     loopi(CROSSHAIR_NUM) if(crosshairs[i] && crosshairs[i]!=notexture)
     {
-        const char *fname = crosshairs[i]->getFileName().c_str()+strlen("packages/crosshairs/");
+        const char *fname = crosshairs[i]->getFileName().c_str()+strlen("crosshairs/");
         if(i==CROSSHAIR_DEFAULT) f->printf("loadcrosshair %s\n", fname);
         else f->printf("loadcrosshair %s %s\n", fname, crosshairnames[i]);
     }

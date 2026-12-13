@@ -32,6 +32,7 @@ vector<char *> packagedirs;
 
 char *makerelpath(const char *dir, const char *file, const char *prefix, const char *cmd)
 {
+    // printf("makerelpath: %s\n", dir);
     static string tmp;
     if (prefix)
         copystring(tmp, prefix);
@@ -56,6 +57,7 @@ char *makerelpath(const char *dir, const char *file, const char *prefix, const c
 
 char *path(char *s)
 {
+    // printf("path(): %s\n", s);
     for (char *curpart = s;;)
     {
         char *endpart = strchr(curpart, '&');

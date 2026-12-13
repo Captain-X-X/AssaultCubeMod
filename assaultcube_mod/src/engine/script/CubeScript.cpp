@@ -3,6 +3,30 @@
 #include "CubeScript.h"
 
 #include "renderer/api/gl/glutil.h"
+#include "resource/ResourceManager.h"
+
+/*
+* ==========
+* NEW CUBE SCRIPT EXEC
+*  this needs some work as it sees blank parts of a file as errors.
+* ==========
+*/
+bool ExecCubeScriptFile(const std::string& file)
+{
+    std::vector<char> scriptData;
+    if (g_ResourceMgr.getFileData(file, scriptData)) {
+        printf("script exec: %s\n", file.c_str());
+        setcontext("file", file.c_str());
+        const char* scriptDataExec = (const char*)scriptData.data();
+        if (execute(scriptDataExec)) {
+        }
+        resetcontext();
+        printf("end:\n");
+        printf("script: %s\n", scriptData.data());
+        return true;
+    }
+    return false;
+}
 
 /*
 * ==========

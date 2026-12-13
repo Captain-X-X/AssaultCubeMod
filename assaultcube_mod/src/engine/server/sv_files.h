@@ -8,9 +8,9 @@ struct client;
 // serverfiles.h
 // map management
 
-#define SERVERMAP_PATH          "packages/maps/servermaps/"
-#define SERVERMAP_PATH_BUILTIN  "packages/maps/official/"
-#define SERVERMAP_PATH_INCOMING "packages/maps/servermaps/incoming/"
+#define SERVERMAP_PATH          "maps/servermaps/"
+#define SERVERMAP_PATH_BUILTIN  "maps/official/"
+#define SERVERMAP_PATH_INCOMING "maps/servermaps/incoming/"
 #define GZBUFSIZE ((MAXCFGFILESIZE * 11) / 10)
 
 struct servermapbuffer  // sending of maps between clients

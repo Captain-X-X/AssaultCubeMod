@@ -198,7 +198,7 @@ void resetgl()
     extern void reloadfonts();
     c2skeepalive();
     if(!g_TextureMgr.reload(*notexture) ||
-       !g_TextureMgr.reload("packages/misc/startscreen.png"))
+       !g_TextureMgr.reload("misc/startscreen.png"))
         fatal("failed to reload core texture");
     loadingscreen();
     c2skeepalive();
@@ -280,7 +280,7 @@ VARP(gamestarts, 0, 0, INT_MAX);
 const char *rndmapname()
 {
     vector<char *> maps;
-    listfiles("packages/maps/official", "cgz", maps);
+    listfiles("maps/official", "cgz", maps);
     char *map = newstring(maps[rnd(maps.length())]);
     maps.deletearrays();
     return map;
@@ -1118,25 +1118,12 @@ void sendmap(char *mapname)
 
 void getmap(char *name, char *callback)
 {
-    if((!name || !*name)
-        || (connected && !strcmp(name, getclientmap())) )
-    {
+    if((!name || !*name) || (connected && !strcmp(name, getclientmap()))) {
         conoutf(_("requesting map from server..."));
         NetPacketBuffer p(10, ENET_PACKET_FLAG_RELIABLE);
         putint(p, SV_RECVMAP);
         sendpackettoserv(2, p.finalize());
     }
-    // else
-    // {
-    //     defformatstring(package)("packages/maps/%s.cgz", name);
-    //     requirepackage(PCK_MAP, package);
-    //     if(downloadpackages())
-    //     {
-    //         if(callback && *callback) execute(callback);
-    //         conoutf("map %s installed successfully", name);
-    //     }
-    //     else conoutf("\f3map download failed.");
-    // }
 }
 
 void deleteservermap(char *mapname)

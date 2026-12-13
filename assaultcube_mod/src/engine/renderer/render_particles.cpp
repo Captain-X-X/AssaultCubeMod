@@ -205,13 +205,13 @@ void particleinit()
 {
     loopi(MAXPARTYPES) parlist[i] = NULL;
 
-    parttex[0] = g_TextureMgr.load("packages/misc/base.png");
-    parttex[1] = g_TextureMgr.load("packages/misc/smoke.png");
-    parttex[2] = g_TextureMgr.load("packages/misc/explosion.png");
-    parttex[3] = g_TextureMgr.load("<decal>packages/misc/bullethole.png");
-    parttex[4] = g_TextureMgr.load("packages/misc/blood.png");
-    parttex[5] = g_TextureMgr.load("packages/misc/scorch.png");
-    parttex[6] = g_TextureMgr.load("packages/misc/muzzleflash.jpg");
+    parttex[0] = g_TextureMgr.load("misc/base.png");
+    parttex[1] = g_TextureMgr.load("misc/smoke.png");
+    parttex[2] = g_TextureMgr.load("misc/explosion.png");
+    parttex[3] = g_TextureMgr.load("misc/bullethole.png");
+    parttex[4] = g_TextureMgr.load("misc/blood.png");
+    parttex[5] = g_TextureMgr.load("misc/scorch.png");
+    parttex[6] = g_TextureMgr.load("misc/muzzleflash.jpg");
 }
 
 void cleanupparticles()

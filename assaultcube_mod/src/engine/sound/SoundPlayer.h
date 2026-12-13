@@ -1,6 +1,7 @@
 #ifndef SOUNDPLAYER_H
 #define SOUNDPLAYER_H
 #include "pch.h"
+#include "resource/ResourceManager.h"
 
 /*
 * ==========

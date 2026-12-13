@@ -76,7 +76,7 @@ void drawcrosshair(playerent *p, int n, Vector4* c = NULL, float size = -1.0f);
 static const int dbgmbatch = 0;
 extern int popdeadplayers;
 extern int teamdisplaymode;
-#define SKINBASE "bin_unix/data/packages/models/playermodels"
+#define SKINBASE "models/playermodels"
 
 void loadskin(const char *dir, const char *altdir, Texture *&skin); // model skin sharing
 void preload_playermodels();

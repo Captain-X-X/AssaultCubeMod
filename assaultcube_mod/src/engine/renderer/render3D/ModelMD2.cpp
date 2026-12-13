@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "ModelMD2.h"
 #include "ModelRender.h"
+#include "resource/ResourceManager.h"
 
 extern int dynshadowsize;
 extern int aadynshadow;
@@ -46,12 +47,11 @@ private:
         char       name[16];
     };
 
-    bool loadHeader(std::ifstream& file, MD2Header& header)
+    bool loadHeader(ResourceBufferReader& md2BufferReader, MD2Header& header)
     {
-        if (!file.is_open()) {
+        if (!md2BufferReader.read((char*)&header, sizeof(MD2Header))) {
             return false;
         }
-        file.read((char*)&header, sizeof(MD2Header));
         lilswap((int *)&header, sizeof(MD2Header)/sizeof(int));
         if(header.magic!=844121161 || header.version!=8) {
             return false;
@@ -59,25 +59,22 @@ private:
         return true;
     }
 
-    bool gentcverts(std::ifstream& file, MD2Header& header, std::vector<ushort> &vindexes, Mesh& mesh)
+    bool gentcverts(ResourceBufferReader& md2BufferReader, MD2Header& header, std::vector<ushort> &vindexes, Mesh& mesh)
     {
-        if (!file.is_open()) {
-            return false;
-        }
-
         hashtable<ivec, int> tchash;
         std::vector<ushort> idxs;
         std::vector<int> glCommands;
         glCommands.resize(header.numglcommands);
-        file.seekg(header.offsetglcommands);
-        file.read((char*)glCommands.data(), sizeof(int) * header.numglcommands);
+        // file.seekg(header.offsetglcommands);
+        if (!md2BufferReader.read(header.offsetglcommands, (char*)glCommands.data(), sizeof(int) * header.numglcommands)) {
+            return false;
+        }
         lilswap(glCommands.data(), glCommands.size());
         if(glCommands.size() < static_cast<size_t>(header.numglcommands)) {
             memset(&glCommands[glCommands.size()], 0, (header.numglcommands-glCommands.size())*sizeof(int));
         }
 
         for (int* command = glCommands.data(); (*command)!=0;) {
-            
             int numvertex = *command++;
             bool isfan = numvertex<0;
             if(isfan) numvertex = -numvertex;
@@ -115,24 +112,22 @@ private:
     }
 
 public:
-    bool load(char* path, Model* pModel)
+    bool load(const std::string& path, Model* pModel)
     {
-        if (!pModel) {
+        if (!pModel || path.empty()) {
             return false;
         }
 
-        if (!path) {
-            return true;
-        }
-
-        std::ifstream fileIn(path, std::ios::in);
-        if (!fileIn.is_open()) {
+        std::vector<char> md2FileData;
+        if (!g_ResourceMgr.getFileData(path, md2FileData)) {
+            // printf("failed to read md2 file: %s\n", path.c_str());
             return false;
         }
+        ResourceBufferReader md2BufferReader(md2FileData);
 
         MD2Header header;
-        if (!loadHeader(fileIn, header)) {
-            fileIn.close();
+        if (!loadHeader(md2BufferReader, header)) {
+            printf("failed to read md2 header data: %s\n", path.c_str());
             return false;
         }
 
@@ -143,8 +138,7 @@ public:
         mesh.index = 0;
 
         std::vector<ushort> vgen;
-        if (!gentcverts(fileIn, header, vgen, mesh)) {
-            fileIn.close();
+        if (!gentcverts(md2BufferReader, header, vgen, mesh)) {
             return false;
         }
 
@@ -157,13 +151,19 @@ public:
 
         int frame_offset = header.offsetframes;
         Vector3* curvert = mesh.m_verts.data();
+
         for (int i = 0; i < header.numframes; i++) {
             MD2Frame frame;
-            fileIn.seekg(frame_offset);
-            fileIn.read((char*)&frame, sizeof(MD2Frame));
+            if (!md2BufferReader.read(frame_offset, &frame, sizeof(MD2Frame))) {
+                printf("failed to read md2 frame[%d]: %s\n", i, path.c_str());
+                return false;   
+            }
             lilswap((float*)&frame, 6);
-
-            fileIn.read((char*)&tmpverts[0], sizeof(MD2Vertex) * header.numvertices);
+            
+            if (!md2BufferReader.read(frame_offset + sizeof(MD2Frame), &tmpverts[0], sizeof(MD2Vertex) * header.numvertices)) {
+                printf("failed to read md2 vertex data on frame[%d]: %s\n", i, path.c_str());
+                return false;   
+            }
             for (int j = 0; j < mesh.numverts; j++) {
                 const MD2Vertex& v = tmpverts[vgen[j]];
                 *curvert++ = Vector3(
@@ -175,10 +175,6 @@ public:
             frame_offset += header.framesize;
             tmpverts.clear();
         }
-        fileIn.close();
-
-        // mesh.filename = newstring(path);
-        // printf("MD2 path = %s\n", path);
         return true;
     }
 };
@@ -210,31 +206,30 @@ bool ModelMD2::load()
     if(m_loaded) {
         return true;
     }
-    
+
     MD2Loader MD2;
     const char *pname = parentdir(m_name.c_str());
-    defformatstring(name1)("bin_unix/data/packages/models/%s/tris.md2", m_name.c_str());
-    if(!MD2.load(path(name1), this)) {
-        formatstring(name1)("bin_unix/data/packages/models/%s/tris.md2", pname);    // try md2 in parent folder (vert sharing)
-        if(!MD2.load(path(name1), this)) {
-            return false;
-        }
+    defformatstring(name1)("models/%s/tris.md2", m_name.c_str());
+    if(!MD2.load(std::string(name1), this)) {
+        // printf("failed to load md2: %s - %s\n", m_name.c_str(), name1);
+        return false;
     }
+
     Texture* skin;
     loadskin(m_name.c_str(), pname, skin);
     for (size_t i = 0; i < m_meshes.size(); i++) { 
         m_meshes[i]->skin  = skin;
     }
-    if (skin==notexture) {
+    if (skin == notexture) {
         printf("could not load model skin for %s\n", name1);
     }
 
     g_pLoadingMD2 = this;
-    defformatstring(name2)("bin_unix/data/packages/models/%s/md2.cfg", m_name.c_str());
+    defformatstring(name2)("models/%s/md2.cfg", m_name.c_str());
     per_idents = false;
     neverpersist = true;
     if(!execfile(name2)) {
-        formatstring(name2)("bin_unix/data/packages/models/%s/md2.cfg", pname);
+        formatstring(name2)("models/%s/md2.cfg", pname);
         execfile(name2);
     }
     neverpersist = false;

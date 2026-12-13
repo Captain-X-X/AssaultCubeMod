@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include "menus.h"
 #include "renderer/render3D/Camera3D.h"
+#include "resource/ResourceManager.h"
 
 // sound
 #include "sound/Sound.h"
@@ -271,12 +272,7 @@ int CInput::getKeyFromKeyBindName(const std::string& name)
 
 CInput::CInput()
 {
-    // testing
-    loadKeyBinds("bin_unix/data/config/keybinds.scr");
-    // saveKeyBinds("bin_unix/data/config/keybinds.scr_test");
-    // for (size_t i = 0; i < m_keybinds.size(); i++) {
-    //     printf("keybind: %d = %s\n", m_keybinds[i].key, m_keybinds[i].action1.c_str());
-    // }
+ 
 }
 
 CInput::~CInput()
@@ -286,20 +282,21 @@ CInput::~CInput()
 
 bool CInput::loadKeyBinds(const std::string& file)
 {
-    std::ifstream fileIn(file, std::ios::in);
-    if (!fileIn.is_open()) {
+    std::vector<char> fileBuffer;
+    if (!g_ResourceMgr.getFileData(file, fileBuffer)) {
+        printf("failed to read key binds file: %s\n", file.c_str());
         return false;
     }
+    fileBuffer.push_back('\n');
+    ResourceBufferFileStream fileIn(fileBuffer);
 
     std::string btext;
     int keybind_key = 0;
     std::string action;
-
     while (fileIn >> btext) {
         if (btext[0] == ';') {
             continue;
         }
-
         if (btext == "keybind") {
             fileIn >> keybind_key >> action;
 
@@ -310,7 +307,6 @@ bool CInput::loadKeyBinds(const std::string& file)
             continue;
         }
     }
-    fileIn.close();
     return true;
 }
 

@@ -34,8 +34,7 @@ static inline void swap(T &a, T &b)
 #define loopl(m) loop(l, m)
 
 #define DELETEP(p) \
-    if (p)         \
-    {              \
+    if (p) { \
         delete p;  \
         p = 0;     \
     }
@@ -58,30 +57,16 @@ static inline void swap(T &a, T &b)
 template<typename T>
 void SVector_ReplaceWithLast(std::vector<T>& vec, const T& o)
 {
-    if (vec.empty())
+    if (vec.empty()) {
         return;
+    }
 
-    for (size_t i = 0; i < vec.size() - 1; i++)
-    {
-        if (vec[i] == o)
+    for (size_t i = 0; i < vec.size() - 1; i++) {
+        if (vec[i] == o) {
             vec[i] = vec.back();
+        }
     }
-
     vec.pop_back();
-}
-
-#define MAXMAPNAMELEN 64
-static inline bool validmapname(char *s)
-{
-    if (strlen(s) > MAXMAPNAMELEN)
-        return false;
-    while (*s != '\0')
-    {
-        if (!isalnum(*s) && *s != '_' && *s != '-' && *s != '.')
-            return false;
-        ++s;
-    }
-    return true;
 }
 
 #define loopv(v) for (int i = 0; i < (v).length(); i++)
@@ -101,13 +86,14 @@ struct bitbuf
     int getbits(int n)
     {
         int res = 0, p = 0;
-        while (n > 0)
-        {
-            if (!blen)
+        while (n > 0) {
+            if (!blen) {
                 q.get();
+            }
             int r = 8 - blen;
-            if (r > n)
+            if (r > n) {
                 r = n;
+            }
             res |= ((q.buf[q.len - 1] >> blen) & ((1 << r) - 1)) << p;
             n -= r;
             p += r;
@@ -118,17 +104,17 @@ struct bitbuf
 
     void putbits(int n, int v)
     {
-        while (n > 0)
-        {
-            if (!blen)
-            {
+        while (n > 0) {
+            if (!blen) {
                 q.put(0);
-                if (q.overwrote())
+                if (q.overwrote()) {
                     return;
+                }
             }
             int r = 8 - blen;
-            if (r > n)
+            if (r > n) {
                 r = n;
+            }
             q.buf[q.len - 1] |= (v & ((1 << r) - 1)) << blen;
             n -= r;
             v >>= r;
@@ -136,7 +122,9 @@ struct bitbuf
         }
     }
 
-    int rembits() { return (8 - blen) % 8; } // 0..7 bits remaining in current byte
+    int rembits() { // 0..7 bits remaining in current byte
+        return (8 - blen) % 8;
+    }
 };
 
 template <class T, int SIZE>
@@ -145,23 +133,36 @@ struct ringbuf
     int index, len;
     T data[SIZE];
 
-    ringbuf() { clear(); }
+    ringbuf() {
+        clear();
+    }
 
     void clear()
     {
         index = len = 0;
     }
 
-    bool empty() const { return !len; }
+    bool empty() const
+    {
+        return !len;
+    }
 
-    int maxsize() const { return SIZE; }
-    int length() const { return len; }
+    int maxsize() const
+    {
+        return SIZE;
+    }
+    
+    int length() const
+    {
+        return len;
+    }
 
     T &remove()
     {
         int start = index - len;
-        if (start < 0)
+        if (start < 0) {
             start += SIZE;
+        }
         len--;
         return data[start];
     }
@@ -171,40 +172,52 @@ struct ringbuf
         T &t = data[index];
         t = e;
         index++;
-        if (index >= SIZE)
+        if (index >= SIZE) {
             index = 0;
-        if (len < SIZE)
+        }
+        if (len < SIZE) {
             len++;
+        }
         return t;
     }
 
-    T &add() { return add(T()); }
+    T &add() {
+        return add(T());
+    }
 
     T &operator[](int i)
     {
         int start = index - len;
-        if (start < 0)
+        if (start < 0) {
             start += SIZE;
+        }
         i += start;
-        if (i >= SIZE)
+        if (i >= SIZE) {
             i -= SIZE;
+        }
         return data[i];
     }
 
     const T &operator[](int i) const
     {
         int start = index - len;
-        if (start < 0)
+        if (start < 0) {
             start += SIZE;
+        }
         i += start;
-        if (i >= SIZE)
+        if (i >= SIZE) {
             i -= SIZE;
+        }
         return data[i];
     }
 
     int find(const T &o)
     {
-        loopi(len) if (data[i] == o) return i;
+        for (int i = 0; i < len; i++) {
+            if (data[i] == o) {
+                return i;
+            }
+        }
         return -1;
     }
 };
@@ -213,23 +226,20 @@ struct ringbuf
 #define ftoa(s, f) sprintf(s, (f) == int(f) ? "%.1f" : "%.7g", f)
 
 #define enumeratekt(ht, k, e, t, f, b)                                           \
-    loopi((ht).size) for (hashtable<k, t>::chain *enumc = (ht).table[i]; enumc;) \
-    {                                                                            \
+    loopi((ht).size) for (hashtable<k, t>::chain *enumc = (ht).table[i]; enumc;) {                                                                            \
         hashtable<k, t>::const_key &e = enumc->key;                              \
         t &f = enumc->data;                                                      \
         enumc = enumc->next;                                                     \
         b;                                                                       \
     }
 #define enumeratek(ht, k, e, b)                                    \
-    loopi((ht).size) for ((ht).enumc = (ht).table[i]; (ht).enumc;) \
-    {                                                              \
+    loopi((ht).size) for ((ht).enumc = (ht).table[i]; (ht).enumc;) {                                                              \
         k &e = (ht).enumc->key;                                    \
         (ht).enumc = (ht).enumc->next;                             \
         b;                                                         \
     }
 #define enumerate(ht, t, e, b)                                     \
-    loopi((ht).size) for ((ht).enumc = (ht).table[i]; (ht).enumc;) \
-    {                                                              \
+    loopi((ht).size) for ((ht).enumc = (ht).table[i]; (ht).enumc;) {                                                              \
         t &e = (ht).enumc->data;                                   \
         (ht).enumc = (ht).enumc->next;                             \
         b;                                                         \
@@ -269,13 +279,11 @@ public:
 
 #define uint2ip(address, ip)                   \
     uchar ip[4];                               \
-    if (isbigendian())                         \
-    {                                          \
+    if (isbigendian()) { \
         enet_uint32 big = endianswap(address); \
         memcpy(&ip, &big, 4);                  \
     }                                          \
-    else                                       \
-        memcpy(&ip, &address, 4);
+    else memcpy(&ip, &address, 4);
 
 extern const char *timestring(bool local = false, const char *fmt = NULL);
 extern const char *asctime();

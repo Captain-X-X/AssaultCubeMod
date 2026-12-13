@@ -108,13 +108,11 @@ void showmenu(const char *name, bool top)
 void closemenu(const char *name)
 {
     gmenu *m;
-    if(!name)
-    {
-        if(curmenu) curmenu->close();
-        while(!menustack.empty())
-        {
+    if (!name) {
+        if (curmenu) curmenu->close();
+        while (!menustack.empty()) {
             m = menustack.pop();
-            if(m) m->close();
+            if (m) m->close();
         }
         curmenu = NULL;
         return;
@@ -193,6 +191,11 @@ void rendermenu()
     m.render();
 }
 
+/*
+* ==========
+*
+* ==========
+*/
 void MenuOption::render(int x, int y, int w)
 {
     if(isselection()) renderbg(x, y, w, menuselbgcolor);
@@ -446,24 +449,24 @@ mitemmaploadmanual::mitemmaploadmanual(gmenu *parent, const char *filename, cons
             copystring(pakname, "maps");
             copystring(mapname, filename);
         }
-        formatstring(cgzpath)("packages/%s", pakname);
+        formatstring(cgzpath)("%s", pakname);
         char *d = getfiledesc(cgzpath, mapname, "cgz");
         if( d ) { formatstring(maptitle)("%s", d[0] ? d : "-n/a-"); }
         else
         {
             copystring(pakname, "maps/official");
-            formatstring(cgzpath)("packages/%s", pakname);
-            char *d = getfiledesc("packages/maps/official", mapname, "cgz");
+            formatstring(cgzpath)("%s", pakname);
+            char *d = getfiledesc("maps/official", mapname, "cgz");
             if( d ) { formatstring(maptitle)("%s", d[0] ? d : "-n/a-"); }
             else formatstring(maptitle)("-n/a-:%s", mapname);
         }
         defformatstring(p2p)("%s/preview/%s.jpg", cgzpath, mapname);
         silent_texture_load = true;
         image = g_TextureMgr.load(p2p, 3);
-        if(image==notexture) image = g_TextureMgr.load("packages/misc/nopreview.jpg", 3);
+        if(image==notexture) image = g_TextureMgr.load("misc/nopreview.jpg", 3);
         silent_texture_load = false;
     }
-    else { formatstring(maptitle)("-n/a-:%s", filename); image = g_TextureMgr.load("packages/misc/nopreview.png", 3); }
+    else { formatstring(maptitle)("-n/a-:%s", filename); image = g_TextureMgr.load("misc/nopreview.png", 3); }
     copystring(mapstats, "");
 }
 
@@ -923,7 +926,6 @@ void delmenu(const char *name)
     if (!m) return;
     else menureset(m);
 }
-
 COMMAND(delmenu, "s");
 
 void menumanual(void *menu, char *text, char *action, Vector4* bgcolor, const char *desc)
@@ -1150,7 +1152,7 @@ COMMAND(menuselectionbgcolor, "ssss");
 //         loopv(curmenu->items) if(curmenu->items[i]->getdesc()) { hasdesc = true; break;}
 //         //int pagesize = MAXMENU - (curmenu->header ? 2 : 0) - (curmenu->footer || hasdesc ? 2 : 0); // FIXME: footer-length
 //         int pagesize = MAXMENU - (curmenu->header ? 2 : 0) - (curmenu->footer ? (curmenu->footlen?(curmenu->footlen+1):2) : (hasdesc ? 2 : 0)); // FIXME: footer-length
-
+//
 //         if(curmenu->items.inrange(menusel))
 //         {
 //             MenuOption* m = curmenu->items[menusel];
@@ -1160,7 +1162,7 @@ COMMAND(menuselectionbgcolor, "ssss");
 //                 return true;
 //             }
 //         }
-
+//
 //         switch(code)
 //         {
 //             case SDLK_PAGEUP: menusel -= pagesize; break;
@@ -1234,7 +1236,7 @@ COMMAND(menuselectionbgcolor, "ssss");
 //                 return !curmenu->forwardkeys;
 //             }
 //         }
-
+//
 //         if(!curmenu->hotkeys) menuselect(curmenu, menusel);
 //         return true;
 //     }
@@ -1363,7 +1365,7 @@ void rendermenumdl()
     int tex = 0;
     if(isplayermodel)
     {
-        defformatstring(skin)("packages/models/%s.jpg", m.mdl);
+        defformatstring(skin)("models/%s.jpg", m.mdl);
         tex = -(int)g_TextureMgr.load(skin)->getId();
     }
     modelattach a[2];
@@ -1440,12 +1442,12 @@ void gmenu::init()
                 int diroffset = 0;
                 if(dirlist->dir[0])
                 {
-                    unsigned int ddsl = strlen("packages/");
+                    unsigned int ddsl = strlen("");
                     if(strlen(dirlist->dir)>ddsl)
                     {
                         string prefix;
                         copystring(prefix, dirlist->dir, ddsl+1);
-                        if(!strcmp(prefix,"packages/")) diroffset = ddsl;
+                        if(!strcmp(prefix,"")) diroffset = ddsl;
                     }
                 }
                 defformatstring(fullname)("%s%s%s", dirlist->dir[0]?dirlist->dir+diroffset:"", dirlist->dir[0]?"/":"", f);
@@ -1571,7 +1573,7 @@ void gmenu::render()
 void gmenu::renderbg(int x1, int y1, int x2, int y2, bool border)
 {
     static Texture *tex = NULL;
-    if(!tex) tex = g_TextureMgr.load("packages/textures/makke/menu.jpg");
+    if(!tex) tex = g_TextureMgr.load("textures/makke/menu.jpg");
     static Vector4 transparent(1, 1, 1, 0.75f);
     blendbox(x1, y1, x2, y2, border, tex->getId(), allowinput ? NULL : &transparent);
 }

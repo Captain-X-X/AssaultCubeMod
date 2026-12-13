@@ -75,7 +75,7 @@ bool Skybox::load(const std::string& sbname)
     bool bLoaded = true;
     const char *side[] = { "lf", "rt", "ft", "bk", "dn", "up" };
     for (size_t i = 0; i < m_textures.size(); i++) {
-        defformatstring(name)("packages/%s_%s.jpg", m_name.c_str(), side[i]);
+        defformatstring(name)("%s_%s.jpg", m_name.c_str(), side[i]);
         // printf("skybox texture = %s\n", name);
         if (!m_textures[i].load(name, 3)) {
             m_textures[i] = *notexture;

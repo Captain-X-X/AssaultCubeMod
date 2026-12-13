@@ -134,6 +134,7 @@ void ignore(int *cn)
     playerent *d = getclient(*cn);
     if(d && d != player1) d->ignored = true;
 }
+COMMAND(ignore, "i");
 
 void listignored()
 {
@@ -143,17 +144,20 @@ void listignored()
     if(*pl) conoutf(_("ignored players: %s"), pl + 2);
     else conoutf(_("no players were ignored."));
 }
+COMMAND(listignored, "");
 
 void clearignored(int *cn)
 {
     loopv(players) if(players[i] && (*cn < 0 || *cn == i)) players[i]->ignored = false;
 }
+COMMAND(clearignored, "i");
 
 void muteplayer(int *cn)
 {
     playerent *d = getclient(*cn);
     if(d && d != player1) d->muted = true;
 }
+COMMAND(muteplayer, "i");
 
 void listmuted()
 {
@@ -163,17 +167,12 @@ void listmuted()
     if(*pl) conoutf(_("muted players: %s"), pl + 2);
     else conoutf(_("no players were muted."));
 }
+COMMAND(listmuted, "");
 
 void clearmuted(char *cn)
 {
     loopv(players) if(players[i] && (*cn < 0 || *cn == i)) players[i]->muted = false;
 }
-
-COMMAND(ignore, "i");
-COMMAND(listignored, "");
-COMMAND(clearignored, "i");
-COMMAND(muteplayer, "i");
-COMMAND(listmuted, "");
 COMMAND(clearmuted, "i");
 
 void newname(const char *name)
@@ -235,7 +234,6 @@ int _setskin(int s, int t)
     addmsg(SV_SWITCHSKIN, "rii", player1->skin(0), player1->skin(1));
     return player1->skin(t);
 }
-
 COMMANDF(skin_cla, "i", (int *s) { intret(_setskin(*s, TEAM_CLA)); });
 COMMANDF(skin_rvsf, "i", (int *s) { intret(_setskin(*s, TEAM_RVSF)); });
 COMMANDF(skin, "i", (int *s) { intret(_setskin(*s, player1->team)); });
@@ -397,7 +395,6 @@ void teaminfo(const char *team, const char *attr)
     ATTR_STR(players, teammembers);
     conoutf("invalid attribute: %s", attr);
 }
-
 COMMAND(teaminfo, "ss");
 
 void deathstate(playerent *pl)
@@ -410,8 +407,7 @@ void deathstate(playerent *pl)
     pl->attacking = false;
     pl->weaponsel->onownerdies();
 
-    if(pl==player1)
-    {
+    if (pl == player1) {
         if(showscoresondeath) showscores(true);
         setscope(false);
         setburst(false);
@@ -428,8 +424,7 @@ void spawnstate(playerent *d)              // reset player state not persistent 
 {
     d->respawn();
     d->spawnstate(gamemode);
-    if(d==player1)
-    {
+    if (d == player1) {
         setscope(false);
         setburst(false);
     }
@@ -491,16 +486,13 @@ void zapplayer(playerent *&d)
 
 void movelocalplayer()
 {
-    if(player1->state==CS_DEAD && !player1->allowmove())
-    {
-        if(lastmillis-player1->lastpain<2000)
-        {
+    if (player1->state == CS_DEAD && !player1->allowmove()) {
+        if(lastmillis-player1->lastpain < 2000) {
             player1->move = player1->strafe = 0;
             moveplayer(player1, 10, false);
         }
     }
-    else if(!intermission)
-    {
+    else if(!intermission) {
         moveplayer(player1, 10, true);
         checkitems(player1);
     }
@@ -516,15 +508,13 @@ void predictplayer(playerent *d, bool move)
     d->origin.z += d->eyeheight;
     d->viewAngles.y = d->newyaw;
     d->viewAngles.x = d->newpitch;
-    if(move)
-    {
+    if (move) {
         moveplayer(d, 1, false);
         d->newpos = d->origin;
         d->newpos.z -= d->eyeheight;
     }
     float k = 1.0f - float(lastmillis - d->smoothmillis)/smoothmove;
-    if(k>0)
-    {
+    if (k > 0) {
         d->origin.add(vec(d->deltapos).mul(k));
         d->viewAngles.y += d->deltayaw*k;
         if(d->viewAngles.y<0) d->viewAngles.y += 360;
@@ -540,13 +530,11 @@ void moveotherplayers()
         playerent *d = players[i];
         const int lagtime = totalmillis-d->lastupdate;
         if(!lagtime || intermission) continue;
-        else if(lagtime>1000 && d->state==CS_ALIVE)
-        {
+        else if (lagtime > 1000 && d->state == CS_ALIVE) {
             d->state = CS_LAGGED;
             continue;
         }
-        if(d->state==CS_ALIVE || d->state==CS_EDITING)
-        {
+        if(d->state == CS_ALIVE || d->state == CS_EDITING) {
             if(smoothmove && d->smoothmillis>0) predictplayer(d, true);
             else moveplayer(d, 1, false);
         }
@@ -554,14 +542,12 @@ void moveotherplayers()
     }
 }
 
-
 bool showhudtimer(int maxsecs, int startmillis, const char *msg, bool flash)
 {
     static string str = "";
     static int tickstart = 0, curticks = -1, maxticks = -1;
     int nextticks = (lastmillis - startmillis) / 200;
-    if(tickstart!=startmillis || maxticks != 5*maxsecs)
-    {
+    if (tickstart != startmillis || maxticks != 5 * maxsecs) {
         tickstart = startmillis;
         maxticks = 5*maxsecs;
         curticks = -1;
@@ -569,11 +555,9 @@ bool showhudtimer(int maxsecs, int startmillis, const char *msg, bool flash)
     }
     if(curticks >= maxticks) return false;
     nextticks = min(nextticks, maxticks);
-    while(curticks < nextticks)
-    {
+    while(curticks < nextticks) {
         if(++curticks%5) concatstring(str, ".");
-        else
-        {
+        else {
             defformatstring(sec)("%d", maxsecs - (curticks/5));
             concatstring(str, sec);
         }
@@ -588,19 +572,23 @@ int lastspawnattempt = 0;
 void showrespawntimer()
 {
     if(intermission || spawnpermission > SP_OK_NUM) return;
-    if(m_arena)
-    {
+    if(m_arena) {
         if(!arenaintermission) return;
         showhudtimer(5, arenaintermission, "FIGHT!", lastspawnattempt >= arenaintermission && lastmillis < lastspawnattempt+100);
     }
-    else if(player1->state==CS_DEAD && m_flags && (!player1->isspectating() || player1->spectatemode==SM_DEATHCAM))
-    {
+    else if (player1->state == CS_DEAD && m_flags && (!player1->isspectating() || player1->spectatemode == SM_DEATHCAM)) {
         int secs = 5;
         showhudtimer(secs, player1->respawnoffset, "READY!", lastspawnattempt >= arenaintermission && lastmillis < lastspawnattempt+100);
     }
 }
 
-struct scriptsleep { int wait, millis; char *cmd; bool persist; };
+struct scriptsleep
+{
+    int wait,
+        millis;
+    char *cmd;
+    bool persist;
+};
 vector<scriptsleep> sleeps;
 
 void addsleep(int msec, const char *cmd, bool persist)
@@ -632,10 +620,8 @@ COMMANDF(resetsleeps, "", (void) { resetsleep(true); });
 void updateworld(int curtime, int lastmillis)        // main game update loop
 {
     // process command sleeps
-    loopv(sleeps)
-    {
-        if(lastmillis - sleeps[i].millis >= sleeps[i].wait)
-        {
+    loopv(sleeps) {
+        if (lastmillis - sleeps[i].millis >= sleeps[i].wait) {
             char *cmd = sleeps[i].cmd;
             sleeps[i].cmd = NULL;
             execute(cmd);
@@ -768,7 +754,7 @@ bool bad_map() // this function makes a pair with good_map from clients2c
     return (gamemode != GMODE_COOPEDIT && ( Mh >= MAXMHEIGHT || MA >= MAXMAREA ));
 }
 
-inline const char * spawn_message()
+inline const char* spawn_message()
 {
     if (spawnpermission == SP_WRONGMAP)
     {
@@ -789,35 +775,27 @@ int waiting_permission = 0;
 
 bool tryrespawn()
 {
-    if ( m_mp(gamemode) && multiplayer(false) && bad_map() )
-    {
+    if (m_mp(gamemode) && multiplayer(false) && bad_map()) {
         hudoutf("This map is not supported in multiplayer. Read the docs about map quality/dimensions.");
     }
-    else if(spawnpermission > SP_OK_NUM)
-    {
+    else if (spawnpermission > SP_OK_NUM) {
         hudeditf(HUDMSG_TIMER, "\f%s", spawn_message());
     }
-    else if(player1->state==CS_DEAD || player1->state==CS_SPECTATE)
-    {
-        if(team_isspect(player1->team))
-        {
+    else if (player1->state == CS_DEAD || player1->state == CS_SPECTATE) {
+        if(team_isspect(player1->team)) {
             respawnself();
             return true;
         }
-        else
-        {
+        else {
             int respawnmillis = player1->respawnoffset+(m_arena ? 0 : (m_flags ? 5000 : 2000));
-            if(lastmillis>respawnmillis)
-            {
+            if(lastmillis>respawnmillis) {
                 player1->attacking = false;
-                if(m_arena)
-                {
+                if(m_arena) {
                     if(!arenaintermission) hudeditf(HUDMSG_TIMER, "waiting for new round to start...");
                     else lastspawnattempt = lastmillis;
                     return false;
                 }
-                if (lastmillis > waiting_permission)
-                {
+                if (lastmillis > waiting_permission) {
                     waiting_permission = lastmillis + 1000;
                     respawnself();
                 }
@@ -835,13 +813,11 @@ VARP(hitsound, 0, 0, 1);
 // client kill messages
 void setkillmessage(int gun, bool gib, const char *message)
 {
-    if(!message || !*message)
-    {
+    if(!message || !*message) {
         result(killmessage(gun, gib));
         return;
     }
-    if(gun < 0 || gun >= NUMGUNS)
-    {
+    if(gun < 0 || gun >= NUMGUNS) {
         conoutf("invalid gun specified");
         return;
     }
@@ -854,8 +830,7 @@ COMMANDF(gibmessage, "is", (int *gun, const char *message) { setkillmessage(*gun
 void burstshots(int gun, int shots)
 {
     // args are passed as strings to differentiate 2 cases : shots_str == "0" or shots_str is empty (not specified from cubescript).
-    if(gun >= 0 && gun < NUMGUNS && guns[gun].isauto)
-    {
+    if(gun >= 0 && gun < NUMGUNS && guns[gun].isauto) {
         if(shots >= 0) burstshotssettings[gun] = min(shots, (guns[gun].magsize-1));
         else intret(burstshotssettings[gun]);
     }
@@ -910,8 +885,7 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
 {
     if(pl->state!=CS_ALIVE || intermission) return;
 
-    if(identexists("onKill"))
-    {
+    if(identexists("onKill")) {
         defformatstring(killevent)("onKill %d %d %d %d", act->clientnum, pl->clientnum, gun, gib ? 1 : 0);
         execute(killevent);
     }
@@ -922,30 +896,25 @@ void dokill(playerent *pl, playerent *act, bool gib, int gun)
     copystring(death, killmessage(gun, gib));
     void (*outf)(const char *s, ...) = (pl == player1 || act == player1) ? hudoutf : conoutf;
 
-    if(pl==act)
-    {
+    if (pl == act) {
         outf("\f2%s suicided%s", pname, pl==player1 ? "!" : "");
     }
-    else if(isteam(pl->team, act->team))
-    {
+    else if(isteam(pl->team, act->team)) {
         if(pl==player1) outf("\f2you were %s by teammate %s", death, aname);
         else outf("%s%s %s teammate %s", act==player1 ? "\f3" : "\f2", aname, death, pname);
     }
-    else
-    {
+    else {
         if(pl==player1) outf("\f2you were %s by %s", death, aname);
         else outf("\f2%s %s %s", aname, death, pname);
     }
 
-    if(pl == act || isteam(pl->team, act->team))
-    {
+    if(pl == act || isteam(pl->team, act->team)) {
         if(pl != act) act->tks++;
         if(!m_mp(gamemode)) act->frags--;
     }
     else if(!m_mp(gamemode)) act->frags += ( gib && gun != GUN_GRENADE && gun != GUN_SHOTGUN) ? 2 : 1;
 
-    if(gib)
-    {
+    if(gib) {
         if(pl!=act && gun == GUN_SNIPER) audiomgr.playsound(S_HEADSHOT, SP_LOW);
         addgib(pl);
     }
@@ -985,8 +954,7 @@ void timeupdate(int milliscur, int millismax)
     silenttimeupdate(milliscur, millismax);
 
     if(!display) return;
-    if(!minutesremaining)
-    {
+    if(!minutesremaining) {
         intermission = true;
         // extern bool needsautoscreenshot;
         // if(autoscreenshot) needsautoscreenshot = true;
@@ -997,11 +965,9 @@ void timeupdate(int milliscur, int millismax)
         showscores(true);
         if(identexists("start_intermission")) execute("start_intermission");
     }
-    else
-    {
+    else {
         extern int clockdisplay; // only output to console if no hud-clock is being shown
-        if(minutesremaining==1)
-        {
+        if (minutesremaining == 1) {
             audiomgr.musicsuggest(M_LASTMINUTE1 + rnd(2), 70*1000, true);
             hudoutf("1 minute left!");
             if(identexists("onLastMin")) execute("onLastMin");
@@ -1012,8 +978,7 @@ void timeupdate(int milliscur, int millismax)
 
 playerent *newclient(int cn)   // ensure valid entity
 {
-    if(cn<0 || cn>=MAXCLIENTS)
-    {
+    if (cn < 0 || cn >= MAXCLIENTS) {
         neterr("clientnum");
         return NULL;
     }
@@ -1038,8 +1003,7 @@ void initclient()
     player1->team = TEAM_SPECT;
 }
 
-entity flagdummies[2] = // in case the map does not provide flags
-{
+entity flagdummies[2] = { // in case the map does not provide flags
     entity(-1, -1, -1, CTF_FLAG, 0, 0, 0, 0),
     entity(-1, -1, -1, CTF_FLAG, 0, 1, 0, 0)
 };
@@ -1064,13 +1028,10 @@ void zapplayerflags(playerent *p)
 void preparectf(bool cleanonly=false)
 {
     loopi(2) initflag(i);
-    if(!cleanonly)
-    {
-        loopv(ents)
-        {
+    if (!cleanonly) {
+        loopv(ents) {
             entity &e = ents[i];
-            if(e.type==CTF_FLAG)
-            {
+            if(e.type==CTF_FLAG) {
                 e.spawned = true;
                 if(e.attr2>=2) { conoutf(_("%c3invalid ctf-flag entity (%i)"), CC, i); e.attr2 = 0; }
                 flaginfo &f = flaginfos[e.attr2];
@@ -1083,7 +1044,10 @@ void preparectf(bool cleanonly=false)
     }
 }
 
-struct gmdesc { int mode; char *desc; };
+struct gmdesc {
+    int mode;
+    char *desc;
+};
 vector<gmdesc> gmdescs;
 
 void gamemodedesc(int *modenr, char *desc)
@@ -1093,7 +1057,6 @@ void gamemodedesc(int *modenr, char *desc)
     gd.mode = *modenr;
     gd.desc = newstring(desc);
 }
-
 COMMAND(gamemodedesc, "is");
 
 void resetmap(bool mrproper)
@@ -1206,13 +1169,11 @@ void startmap(const char *name, bool reset)   // called just after a map load
 
 void suicide()
 {
-    if(player1->state == CS_ALIVE && suicided!=player1->lifesequence)
-    {
+    if (player1->state == CS_ALIVE && suicided != player1->lifesequence) {
         addmsg(SV_SUICIDE, "r");
         suicided = player1->lifesequence;
     }
 }
-
 COMMAND(suicide, "");
 
 // console and audio feedback
@@ -1305,73 +1266,72 @@ void flagmsg(int flag, int message, int actor, int flagtime)
     }
 }
 
-void dropflag() { tryflagdrop(true); }
+void dropflag()
+{
+    tryflagdrop(true);
+}
 COMMAND(dropflag, "");
 
 char *votestring(int type, const char *arg1, const char *arg2, const char *arg3)
 {
-    const char *msgs[] = { "kick player %s, reason: %s", "ban player %s, reason: %s", "remove all bans", "set mastermode to %s", "%s autoteam", "force player %s to team %s", "give admin to player %s", "load map %s in mode %s%s%s", "%s demo recording for the next match", "stop demo recording", "clear all demos", "set server description to '%s'", "shuffle teams"};
+    const char *msgs[] = {
+        "kick player %s, reason: %s",
+        "ban player %s, reason: %s",
+        "remove all bans",
+        "set mastermode to %s",
+        "%s autoteam",
+        "force player %s to team %s",
+        "give admin to player %s",
+        "load map %s in mode %s%s%s",
+        "%s demo recording for the next match",
+        "stop demo recording", "clear all demos",
+        "set server description to '%s'",
+        "shuffle teams"
+    };
     const char *msg = msgs[type];
     char *out = newstring(MAXSTRLEN);
     out[MAXSTRLEN] = '\0';
-    switch(type)
-    {
+    switch(type) {
         case SA_KICK:
         case SA_BAN:
         case SA_FORCETEAM:
-        case SA_GIVEADMIN:
-        {
+        case SA_GIVEADMIN: {
             int cn = atoi(arg1);
             playerent *p = getclient(cn);
             if(!p) break;
-            if (type == SA_KICK || type == SA_BAN)
-            {
+            if (type == SA_KICK || type == SA_BAN) {
                 string reason = "";
                 if(m_teammode) formatstring(reason)("%s (%d tks, ping %d)", arg2, p->tks, p->ping);
                 else formatstring(reason)("%s (ping %d)", arg2, p->ping);
                 formatstring(out)(msg, colorname(p), reason);
             }
-            else if(type == SA_FORCETEAM)
-            {
+            else if (type == SA_FORCETEAM) {
                 int team = atoi(arg2);
                 formatstring(out)(msg, colorname(p), team_isvalid(team) ? teamnames[team] : "");
             }
             else formatstring(out)(msg, colorname(p));
             break;
         }
-        case SA_MASTERMODE:
-            formatstring(out)(msg, mmfullname(atoi(arg1)));
-            break;
+        case SA_MASTERMODE: { formatstring(out)(msg, mmfullname(atoi(arg1))); break; }
         case SA_AUTOTEAM:
-        case SA_RECORDDEMO:
-            formatstring(out)(msg, atoi(arg1) == 0 ? "disable" : "enable");
-            break;
-        case SA_MAP:
-        {
+        case SA_RECORDDEMO:{ formatstring(out)(msg, atoi(arg1) == 0 ? "disable" : "enable"); break; }
+        case SA_MAP: {
             int n = atoi(arg2);
             string timestr = "";
-            if(arg3 && arg3[0])
-            {
+            if(arg3 && arg3[0]) {
                 int time = atoi(arg3);
                 if(time > 0 && time != defaultgamelimit(n)) formatstring(timestr)(" for %d minutes", time);
             }
-
-            if ( n >= GMODE_NUM )
-            {
+            if (n >= GMODE_NUM) {
                 formatstring(out)(msg, arg1, modestr(n-GMODE_NUM, modeacronyms > 0)," (in the next game)", timestr);
             }
-            else
-            {
+            else {
                 formatstring(out)(msg, arg1, modestr(n, modeacronyms > 0), "", timestr);
             }
             break;
         }
-        case SA_SERVERDESC:
-            formatstring(out)(msg, arg1);
-            break;
-        default:
-            formatstring(out)(msg, arg1, arg2);
-            break;
+        case SA_SERVERDESC: { formatstring(out)(msg, arg1); break; }
+        default: { formatstring(out)(msg, arg1, arg2); break; }
     }
     return out;
 }
@@ -1395,48 +1355,42 @@ void callvote(int type, const char *arg1, const char *arg2, const char *arg3)
 {
     if(calledvote) return;
     votedisplayinfo *v = newvotedisplayinfo(player1, type, arg1, arg2, arg3);
-    if(v)
-    {
+    if (v) {
         calledvote = v;
         NetPacketBuffer p(MAXTRANS, ENET_PACKET_FLAG_RELIABLE);
         putint(p, SV_CALLVOTE);
         putint(p, v->type);
-        switch(v->type)
-        {
-            case SA_KICK:
-            case SA_BAN:
-                putint(p, atoi(arg1));
-                sendstring(arg2, p);
-                break;
-            case SA_MAP:
-                sendstring(arg1, p);
-                putint(p, atoi(arg2));
-                putint(p, atoi(arg3));
-                break;
-            case SA_SERVERDESC:
-                sendstring(arg1, p);
-                break;
-            case SA_STOPDEMO:
-                // compatibility
-                break;
-            case SA_REMBANS:
-            case SA_SHUFFLETEAMS:
-                break;
-            case SA_FORCETEAM:
-                putint(p, atoi(arg1));
-                putint(p, atoi(arg2));
-                break;
-            default:
-
-				
-				
-				
-				putint(p, atoi(arg1));
-                break;
+        switch(v->type) {
+        case SA_KICK:
+        case SA_BAN: {
+            putint(p, atoi(arg1));
+            sendstring(arg2, p);
+            break;
+        }
+        case SA_MAP: {
+            sendstring(arg1, p);
+            putint(p, atoi(arg2));
+            putint(p, atoi(arg3));
+            break;
+        }
+        case SA_SERVERDESC: {
+            sendstring(arg1, p);
+            break;
+        }
+        case SA_STOPDEMO:
+            // compatibility
+            break;
+        case SA_REMBANS:
+        case SA_SHUFFLETEAMS: break;
+        case SA_FORCETEAM: {
+            putint(p, atoi(arg1));
+            putint(p, atoi(arg2));
+            break;
+        }
+        default: { putint(p, atoi(arg1)); break; }
         }
         sendpackettoserv(1, p.finalize());
-        if(identexists("onCallVote"))
-        {
+        if(identexists("onCallVote")) {
             defformatstring(runas)("%s %d %d [%s] [%s]", "onCallVote", type, player1->clientnum, arg1, arg2);
             execute(runas);
         }
@@ -1446,40 +1400,33 @@ void callvote(int type, const char *arg1, const char *arg2, const char *arg3)
 
 void scallvote(int *type, const char *arg1, const char *arg2)
 {
-    if(type && inmainloop)
-    {
+    if(type && inmainloop) {
         int t = *type;
-        switch (t)
-        {
-            case SA_MAP:
-            {
-                //FIXME: this stupid conversion of ints to strings and back should
-                //  really be replaced with a saner method
-                char m[4];
-                sprintf(&m[0], "%d", nextmode);
-                callvote(t, arg1, &m[0], arg2);
+        switch (t) {
+        case SA_MAP: {
+            //FIXME: this stupid conversion of ints to strings and back should
+            //  really be replaced with a saner method
+            char m[4];
+            sprintf(&m[0], "%d", nextmode);
+            callvote(t, arg1, &m[0], arg2);
+            break;
+        }
+        case SA_KICK:
+        case SA_BAN: {
+            if (!arg1 || !isdigit(arg1[0]) || !arg2 || strlen(arg2) <= 3 || !multiplayer(false)) {
+                if(!multiplayer(false))
+                    conoutf(_("%c3%s is not available in singleplayer."), CC, t == SA_BAN ? "Ban" : "Kick");
+                else if(arg1 && !isdigit(arg1[0])) conoutf(_("%c3invalid vote"), CC);
+                else conoutf(_("%c3invalid reason"), CC);
                 break;
             }
-            case SA_KICK:
-            case SA_BAN:
-            {
-                if (!arg1 || !isdigit(arg1[0]) || !arg2 || strlen(arg2) <= 3 || !multiplayer(false))
-                {
-                    if(!multiplayer(false))
-                        conoutf(_("%c3%s is not available in singleplayer."), CC, t == SA_BAN ? "Ban" : "Kick");
-                    else if(arg1 && !isdigit(arg1[0])) conoutf(_("%c3invalid vote"), CC);
-                    else conoutf(_("%c3invalid reason"), CC);
-                    break;
-                }
-            }
-            case SA_FORCETEAM:
-            {
-                int team = atoi(arg2);
-                if(team < 0) arg2 = (team == 0) ? "RVSF" : "CLA";
-                // fall through
-            }
-            default:
-                callvote(t, arg1, arg2);
+        }
+        case SA_FORCETEAM: {
+            int team = atoi(arg2);
+            if(team < 0) arg2 = (team == 0) ? "RVSF" : "CLA";
+            // fall through
+        }
+        default: callvote(t, arg1, arg2);
         }
     }
 }
@@ -1529,8 +1476,7 @@ void callvoteerr(int e)
 void votecount(int v) { if(curvote && v >= 0 && v < VOTE_NUM) curvote->stats[v]++; }
 void voteresult(int v)
 {
-    if(curvote && v >= 0 && v < VOTE_NUM)
-    {
+    if(curvote && v >= 0 && v < VOTE_NUM) {
         curvote->result = v;
         curvote->millis = totalmillis + 5000;
         conoutf(_("vote %s"), v == VOTE_YES ? _("passed") : _("failed"));
@@ -1540,12 +1486,35 @@ void voteresult(int v)
     }
 }
 
-void clearvote() { DELETEP(curvote); DELETEP(calledvote); }
-
-const char *modestrings[] =
+void clearvote()
 {
-    "tdm", "coop", "dm", "lms", "ts", "ctf", "pf", "btdm", "bdm", "lss",
-    "osok", "tosok", "bosok", "htf", "tktf", "ktf", "tpf", "tlss", "bpf", "blss", "btsurv", "btosok"
+    DELETEP(curvote);
+    DELETEP(calledvote);
+}
+
+const char *modestrings[] = {
+    "tdm",
+    "coop",
+    "dm",
+    "lms",
+    "ts",
+    "ctf",
+    "pf",
+    "btdm",
+    "bdm",
+    "lss",
+    "osok",
+    "tosok",
+    "bosok",
+    "htf",
+    "tktf",
+    "ktf",
+    "tpf",
+    "tlss",
+    "bpf",
+    "blss",
+    "btsurv",
+    "btosok"
 };
 
 void setnext(char *mode, char *map)
@@ -1555,21 +1524,18 @@ void setnext(char *mode, char *map)
         return;
     }
     if(!mode || !map) return;
-    loopi(GMODE_NUM)
-    {
-        switch(i)
-        {
-            case GMODE_COOPEDIT:
-            case GMODE_BOTTEAMDEATHMATCH:
-            case GMODE_BOTDEATHMATCH:
-            case GMODE_BOTONESHOTONEKILL:
-            case GMODE_BOTLSS:
-			case GMODE_BOTPISTOLFRENZY:
-			case GMODE_BOTTEAMONESHOTONKILL:
-                continue;
+    loopi(GMODE_NUM) {
+        switch(i) {
+        case GMODE_COOPEDIT:
+        case GMODE_BOTTEAMDEATHMATCH:
+        case GMODE_BOTDEATHMATCH:
+        case GMODE_BOTONESHOTONEKILL:
+        case GMODE_BOTLSS:
+        case GMODE_BOTPISTOLFRENZY:
+        case GMODE_BOTTEAMONESHOTONKILL:
+            continue;
         }
-        if(!strcmp(mode, modestrings[i]))
-        {
+        if(!strcmp(mode, modestrings[i])) {
             nextmode=i+GMODE_NUM;
 	        string nm = ""; itoa(nm, nextmode);
             callvote(SA_MAP, map, nm, "0");
@@ -1604,8 +1570,7 @@ void cleanplayervotes(playerent *p)
 void whois(int *cn)
 {
     playerent *p = getclient(*cn);
-    if(!p)
-    {
+    if(!p) {
         conoutf(_("invalid player name"));
         return;
     }
@@ -1635,8 +1600,7 @@ int sessionid = 0;
 
 void setadmin(int *claim, char *password)
 {
-    if(!*claim && (player1->clientrole))
-    {
+    if(!*claim && (player1->clientrole)) {
         conoutf(_("you released admin status"));
         addmsg(SV_SETADMIN, "ri", 0);
     }
@@ -1646,7 +1610,9 @@ void setadmin(int *claim, char *password)
 
 COMMAND(setadmin, "is");
 
-struct mline { string name, cmd; };
+struct mline {
+    string name, cmd;
+};
 static vector<mline> mlines;
 
 void *kickmenu = NULL, *banmenu = NULL, *forceteammenu = NULL, *giveadminmenu = NULL;
@@ -1725,36 +1691,29 @@ void spectatemode(int mode)
     if(!m_teammode && !team_isspect(player1->team) && servstate.mastermode == MM_MATCH) return;  // during ffa matches only SPECTATORS can spectate
     if(mode == player1->spectatemode) return;
     showscores(false);
-    switch(mode)
-    {
-        case SM_FOLLOW1ST:
-        case SM_FOLLOW3RD:
-        case SM_FOLLOW3RD_TRANSPARENT:
-        {
-            if(players.length() && updatefollowplayer()) break;
-            else mode = SM_FLY;
-        }
-        case SM_FLY:
-        {
-            if(player1->spectatemode != SM_FLY)
-            {
-                playerent *f = getclient(player1->followplayercn);
-                if(f)
-                {
-                    player1->origin = f->origin;
-                    player1->viewAngles.y = f->viewAngles.y;
-                    player1->viewAngles.x = 0.0f;
-                    player1->resetinterp();
-                }
-                else entinmap(player1); // or drop 'em at a random place
-                player1->followplayercn = FPCN_FLY;
+    switch(mode) {
+    case SM_FOLLOW1ST:
+    case SM_FOLLOW3RD:
+    case SM_FOLLOW3RD_TRANSPARENT: {
+        if(players.length() && updatefollowplayer()) break;
+        else mode = SM_FLY;
+    }
+    case SM_FLY: {
+        if(player1->spectatemode != SM_FLY) {
+            playerent *f = getclient(player1->followplayercn);
+            if (f) {
+                player1->origin = f->origin;
+                player1->viewAngles.y = f->viewAngles.y;
+                player1->viewAngles.x = 0.0f;
+                player1->resetinterp();
             }
-            break;
+            else entinmap(player1); // or drop 'em at a random place
+            player1->followplayercn = FPCN_FLY;
         }
-        case SM_OVERVIEW:
-            player1->followplayercn = FPCN_OVERVIEW;
         break;
-        default: break;
+    }
+    case SM_OVERVIEW:{ player1->followplayercn = FPCN_OVERVIEW; break; }
+    default: break;
     }
     player1->spectatemode = mode;
 }
@@ -1763,8 +1722,7 @@ void togglespect() // cycle through all spectating modes
 {
     if(m_botmode)
         spectatemode(SM_FLY);
-    else
-    {
+    else {
         int mode;
         if(player1->spectatemode==SM_NONE) mode = SM_FOLLOW1ST; // start with 1st person spect
         else mode = SM_FOLLOW1ST + ((player1->spectatemode - SM_FOLLOW1ST + 1) % (SM_OVERVIEW-SM_FOLLOW1ST)); // replace SM_OVERVIEW by SM_NUM to enable overview mode

@@ -30,6 +30,9 @@
 // sound
 #include "engine/sound/Sound.h"
 
+#include "engine/resource/ResourceManager.h"
+#include "engine/resource/Compression.h"
+
 //
 #include "engine/physics.h"
 // #include "engine/world/WorldEditing.h"
@@ -55,34 +58,47 @@ void LoadAllDefaultMaterials()
     
     // renderer notexture material
     spariteMaterial0.setName("notexture");
-    notexture = noworldtexture = g_TextureMgr.load("packages/misc/notexture.jpg");
+    notexture = noworldtexture = g_TextureMgr.load("misc/notexture.jpg");
     spariteMaterial0.setTexture(notexture);
     g_MaterialMgr.addMaterial(spariteMaterial0);
 
     // hud item icons
     spariteMaterial0.setName("items");
-    spariteMaterial0.setTexture(g_TextureMgr.load("packages/misc/items.png", 4));
+    spariteMaterial0.setTexture(g_TextureMgr.load("misc/items.png", 4));
     g_MaterialMgr.addMaterial(spariteMaterial0);
 
     // hud radar icons
     spariteMaterial0.setName("radaricons");
-    spariteMaterial0.setTexture(g_TextureMgr.load("packages/misc/radaricons.png", 3));
+    spariteMaterial0.setTexture(g_TextureMgr.load("misc/radaricons.png", 3));
     g_MaterialMgr.addMaterial(spariteMaterial0);
 
     // hud voteicons icons
     spariteMaterial0.setName("voteicons");
-    spariteMaterial0.setTexture(g_TextureMgr.load("packages/misc/voteicons.png", 3));
+    spariteMaterial0.setTexture(g_TextureMgr.load("misc/voteicons.png", 3));
     g_MaterialMgr.addMaterial(spariteMaterial0);
 
     // hud scope texture
     spariteMaterial1.setName("sniperscope");
-    spariteMaterial1.setTexture(g_TextureMgr.load("packages/misc/scope.png", 3));
+    spariteMaterial1.setTexture(g_TextureMgr.load("misc/scope.png", 3));
     g_MaterialMgr.addMaterial(spariteMaterial1);
 }
 
 #define initlog(s) clientlogf("init: " s)
 int main(int argc, char **argv)
 {
+    if (!g_ResourceMgr.mountPath("bin_unix/data/packages0.pak", MountType_t::MNT_PACKAGE)) {
+        printf("failed to mound 'packages0.pak'\n");
+        return -1;
+    }
+
+    if (!g_ResourceMgr.mountPath("bin_unix/data/", MountType_t::MNT_LOCALDIR)) {
+        printf("failed to mound 'bin_unix/data/'\n");
+        return -1;
+    }
+
+    // wait for mount to load things using resource manager
+    g_client.input.loadKeyBinds("config/keybinds.scr");
+
     pushscontext(IEXC_CFG);
     initing = INIT_RESET;
 
@@ -188,17 +204,25 @@ int main(int argc, char **argv)
     execfile("config/servers.cfg");
     per_idents = true;
 
-    static char resdata[] = {112, 97, 99, 107, 97, 103, 101, 115, 47, 116, 101, 120, 116, 117, 114, 101, 115, 47, 107, 117, 114, 116, 47, 107, 108, 105, 116, 101, 50, 46, 106, 112, 103, 0};
-    stream *f = opengzfile(resdata, "rb");
-    if (f) {
-        int n = f->getlil<int>();
-        for (int i = 0; i < n; i++) {
-            string s;
-            f->read(s, sizeof(string));
-            enet_uint32 c = f->getlil<enet_uint32>();
-            setresdata(s, c);
+    // clean when possible.. replace old resdata thing
+    std::vector<char> fileData;
+    if (g_ResourceMgr.getFileData("textures/kurt/klite2.jpg", fileData)) {
+        fileData.push_back('\n');
+        DecompressGZFile(fileData);
+        ResourceBufferReader rbr(fileData);
+        if (fileData.empty() == false) {
+            int n = 0;
+            rbr.read((char*)&n, sizeof(int));
+            n = lilswap(n);
+            for (int i = 0; i < n; i++) {
+                string s;
+                rbr.read(s, sizeof(string));
+                enet_uint32 c = 0;
+                rbr.read((char*)&c, sizeof(enet_uint32));
+                c = lilswap(c);
+                setresdata(s, c);
+            }
         }
-        delete f;
     }
 
     initing = INIT_LOAD;
@@ -254,12 +278,42 @@ int main(int argc, char **argv)
 
     extern Renderer2D g_Render2d;;
 
-    g_FontMgr.load("bin_unix/data/config/defaultfont.scr");
+    g_FontMgr.load("config/defaultfont.scr");
 
     font* defaultFont = g_FontMgr.getFont("defaultfont");
 
     std::string TestText1 = "AssaultCube: Engine Upgrade!";
     int TestText1Width = GetTextWidth(TestText1, defaultFont);
+
+    // //
+    // std::vector<char> modelFIleData = g_ResourceMgr.getFileData("models/weapons/knife/tris_high.md3");
+    // if (modelFIleData.empty() != true) {
+    //     struct MD3Header_s {
+    //         char id[4];
+    //         int version;
+    //         char name[64];
+    //         int flags;
+    //         int numframes, numtags, nummeshes, numskins;
+    //         int ofs_frames, ofs_tags, ofs_meshes, ofs_eof; // offsets
+    //     };
+    //     MD3Header_s header;
+
+    //     auto readBuffer = [](std::vector<char> buffer, MD3Header_s& fheader) 
+    //     {
+    //         void* fstart = &fheader;
+    //         void* fend = &fheader+sizeof(MD3Header_s);
+    //         memcpy(&fheader, buffer.data(), sizeof(fheader));
+    //     };
+
+
+    //     readBuffer(modelFIleData, header);
+
+    //     // lilswap(&header.version, 1);
+    //     // lilswap(&header.flags, 9);
+    //     if(strncmp(header.id, "IDP3", 4) != 0 || header.version != 15) { // header check 
+    //         return false;
+    //     }
+    // }
 
     while (!g_client.window.shouldClose()) {
         g_client.window.update();
@@ -340,6 +394,8 @@ int main(int argc, char **argv)
 
     quit();
     // g_client.window.destroy();
+
+    g_ResourceMgr.umountAll();
     return EXIT_SUCCESS;
 }
 

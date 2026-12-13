@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "Net_PacketQueue.h"
 #include "world/Player.h"
+#include "world/WorldIO.h"
 
 #define gamemode smode   // allows the gamemode macros to work with the server mode
 

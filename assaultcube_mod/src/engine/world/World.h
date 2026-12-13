@@ -7,8 +7,7 @@
 #define WORLD_H
 #include "cube.h"
 
-enum                            // block types, order matters!
-{
+enum { // block types, order matters!
     SOLID = 0,                  // entirely solid cube [only specifies wtex]
     CORNER,                     // half full corner of a wall
     FHF,                        // floor heightfield using neighbour vdelta values
@@ -32,8 +31,7 @@ struct sqr
     uchar reserved[2];
 };
 
-enum                            // hardcoded texture numbers
-{
+enum { // hardcoded texture numbers
     DEFAULT_SKY = 0,
     DEFAULT_LIQUID,
     DEFAULT_WALL,
@@ -76,31 +74,28 @@ struct mapstats
 };
 
 #define TRANSFORMOLDENTITIES(headr) \
-        if(e.type==LIGHT) \
-        { \
+        if(e.type==LIGHT) { \
             if(!e.attr2) e.attr2 = 255; /* needed for MAPVERSION<=2 */ \
             if(e.attr1>32) e.attr1 = 32; /* 12_03 and below */ \
         } \
         if (headr.version < 6 && strncmp(headr.head, "CUBE", 4) == 0) { /* only render lights, pl starts and map models on old maps // <6 was <MAPVERSION but we're now at #7 (flowtron) */ \
             switch(e.type) { \
-                case 1: /* old light */ \
-                    e.type=LIGHT; break; \
-                case 2: /* old player start */ \
-                    e.type=PLAYERSTART; break; \
+                case 1: e.type=LIGHT; break;             /* old light */ \
+                case 2: e.type=PLAYERSTART; break;       /* old player start */ \
                 case 3: \
                 case 4: \
                 case 5: \
                 case 6: e.type=I_AMMO; break; \
-                case 7: /* old health */ e.type=I_HEALTH; break; \
-                case 8: /* old boost */ e.type=I_HEALTH; break; \
-                case 9: /* armour */ e.type=I_HELMET; break; \
-                case 10: /* armor */ e.type=I_ARMOUR; break; \
-                case 11: /* quad */ e.type=I_AKIMBO; break; \
-                case 14: /* old map model */ e.type=MAPMODEL; break; \
+                case 7: e.type=I_HEALTH; break;          /* old health */ \
+                case 8: e.type=I_HEALTH; break;          /* old boost */ \
+                case 9: e.type=I_HELMET; break;          /* armour 1 */ \
+                case 10: e.type=I_ARMOUR; break;         /* armour 2 */ \
+                case 11: e.type=I_AKIMBO; break;         /* quad */ \
+                case 14: e.type=MAPMODEL; break;         /* old map model */ \
                 default: e.type=NOTUSED; \
             } \
         } \
-        if(headr.version>=6 && headr.version<8) { \
+        if (headr.version >= 6 && headr.version < 8) { \
             if( e.type >= I_HELMET && e.type < (MAXENTTYPES - 1) ) { e.type += 1; } \
         }
 
@@ -126,7 +121,8 @@ struct block
 };
 
 // vertex array format
-struct vertex {
+struct vertex
+{
     float u, v, x, y, z;
     uchar r, g, b, a;
 };

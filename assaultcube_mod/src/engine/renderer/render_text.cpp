@@ -1,6 +1,9 @@
 #include "pch.h"
 #include "render_text.h"
 #include "client/Client.h"
+#include "resource/ResourceManager.h"
+
+#include <sstream>
 
 int VIRTW;
 bool ignoreblinkingbit = false; // for remote-n-temp override of '\fb'
@@ -54,7 +57,7 @@ font* FontManager::addFont(const font& ffont, const std::string& name)
         return nullptr;
     }
     m_fonts[name] = ffont;
-    printf("font added: %s\n", name.c_str());
+    // printf("font added: %s\n", name.c_str());
     return &m_fonts[name];
 }
 
@@ -68,10 +71,12 @@ font* FontManager::getFont(const std::string& name)
 
 void FontManager::load(const std::string& fontFile)
 {
-    std::ifstream fileIn(fontFile, std::ios::in);
-    if (!fileIn.is_open()) {
+    std::vector<char> fontFileData;
+    if (g_ResourceMgr.getFileData(fontFile, fontFileData) == false) {
+        printf("failed to get font data. '%s'\n", fontFile.c_str());
         return;
     }
+    ResourceBufferFileStream fileIn(fontFileData);
 
     std::string btext;
     char charCode = 0;
@@ -98,11 +103,11 @@ void FontManager::load(const std::string& fontFile)
         if (btext == "fntscale") {
             fileIn >> ffont.defaultw >> ffont.defaulth >> 
                 ffont.offsetx >> ffont.offsety >> ffont.offsetw >> ffont.offseth;
-                printf("offset x=%d, x=%d, x=%d, x=%d, x=%d, x=%d\n"
-                    , ffont.defaultw, ffont.defaulth
-                    , ffont.offsetx, ffont.offsety
-                    , ffont.offsetw, ffont.offseth
-                );
+                // printf("offset x=%d, x=%d, x=%d, x=%d, x=%d, x=%d\n"
+                //     , ffont.defaultw, ffont.defaulth
+                //     , ffont.offsetx, ffont.offsety
+                //     , ffont.offsetw, ffont.offseth
+                // );
             continue;
         }
 
@@ -116,7 +121,7 @@ void FontManager::load(const std::string& fontFile)
             charInfo.h = hOffset ? hOffset : ffont.defaulth;
 
             ffont.chars.push_back(charInfo);
-            printf("fchr offset: x=%d, y=%d, w=%d, h=%d\n", xOffset, yOffset, wOffset, hOffset);
+            // printf("fchr offset: x=%d, y=%d, w=%d, h=%d\n", xOffset, yOffset, wOffset, hOffset);
             continue;
         }
 
@@ -131,9 +136,8 @@ void FontManager::load(const std::string& fontFile)
     fontMaterial.setTexture(g_TextureMgr.load(fontTexture));
     fontMaterial.setShader(g_ShaderMgr.get("default"));
     ffont.material = g_MaterialMgr.addMaterial(fontMaterial);
-    fileIn.close();
     m_fonts[ffont.name] = ffont;
-    printf("font: %s loaded. num chars: %ld\n", ffont.name.c_str(), ffont.chars.size());
+    // printf("font: %s loaded. num chars: %ld\n", ffont.name.c_str(), ffont.chars.size());
 }
 
 /*
